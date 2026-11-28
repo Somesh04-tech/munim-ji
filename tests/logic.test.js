@@ -3,8 +3,8 @@ const fs=require('fs'),vm=require('vm');
 const html=fs.readFileSync(require('path').join(__dirname,'..','munim-ji.html'),'utf8');
 const js=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const ctx={console};vm.createContext(ctx);
-vm.runInContext(js+';globalThis.T={waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES};',ctx);
-const {waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES}=ctx.T;
+vm.runInContext(js+';globalThis.T={parseSpokenAmount,matchMember,waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES};',ctx);
+const {parseSpokenAmount,matchMember,waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES}=ctx.T;
 let fail=0;const eq=(a,b,m)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok){fail++;console.log('FAIL',m,'\n got',JSON.stringify(a),'\n want',JSON.stringify(b));}};
 // SMS classification: credits are read, everything else is ignored
 const cls=SIM_SAMPLES.map(x=>{const c=classifySms(x.text);return c.kind==='credit'?[c.name,c.amount]:c.reason;});
@@ -53,5 +53,23 @@ eq(I('stop','reminding').type,'cancel','stop reminders');
 const link=waLink(MEMBERS[1],en);
 eq(link.startsWith('https://wa.me/919800000002?text='),true,'wa.me link');
 eq(decodeURIComponent(link.split('text=')[1]),"Namaskar Sunita, this month's chit amount of Rs 2,000 is pending. Please pay when convenient. Thank you.",'reminder text');
+// Step 4: spoken amounts
+const A=t=>parseSpokenAmount(t,en);
+eq([A('2000'),A('2,000 rupees'),A('two thousand'),A('fifteen hundred'),A('two thousand five hundred'),A('1 lakh'),A('2k'),A('chit fund'),A('option 2'),A('rs 1500 for chit')],
+   [2000,2000,2000,1500,2500,100000,2000,null,null,1500],'spoken amounts');
+eq(I('chit fund 1500','await_category'),{type:'category',cat:'chit',forWhom:null,amount:1500},'amount noted with category');
+eq(I('yes two thousand','await_confirm'),{type:'yes',amount:2000},'amount noted with yes');
+// Step 4: fuzzy member names
+const M=t=>{const m=matchMember(t,MEMBERS);return m?[m.member.name,m.exact]:null;};
+eq([M('Venkatesh'),M('venkatesh reddy'),M('vyankatesh'),M('laxmi'),M('venkatesh redy'),M('mohamad ansari'),M('Anil'),M('xyz')],
+   [['Venkatesh Reddy',true],['Venkatesh Reddy',true],['Venkatesh Reddy',false],['Lakshmi Iyer',false],['Venkatesh Reddy',false],['Mohammed Ansari',false],null,null],'fuzzy names');
+// Step 4: "has X paid?"
+eq(I('has venkatesh paid','idle'),{type:'member_status',name:'venkatesh'},'has X paid');
+eq(I('did laxmi pay this month','await_category'),{type:'member_status',name:'laxmi'},'did X pay (global)');
+eq(I('has venkatesh not paid','idle'),{type:'member_status',name:'venkatesh'},'has X not paid');
+eq(I('who has not paid','idle').type,'pending','who has not paid stays pending');
+eq(I('has everyone paid','idle').type,'pending','has everyone paid -> pending list');
+eq(I('haan','await_name_confirm').type,'yes','name confirm yes');
+eq(I('illa','await_name_confirm').type,'no','name confirm no');
 console.log(fail?fail+' failures':'all passed');
 process.exitCode=fail?1:0;

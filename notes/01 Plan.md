@@ -25,7 +25,7 @@ Approved 2026-11-28. Revised the same day: Munim Ji activates by itself when mon
 | 1b | **Auto-activation:** Start button instead of picking SMS; demo-only Bank simulator (credits, OTP, debit, card spend, advert; buttons, random credit, auto-send timer); `onIncomingSms(text)`; queue; chime and speaking first | Done |
 | 2 | CSV export (button and voice), members Paid/Pending panel, mic-session fix | Done |
 | 3 | WhatsApp reminders through wa.me links, confirmed first, opened one at a time | Done |
-| 4 | Error handling: Retry button, tap fallbacks after two misses, en-IN retry, chime when no voice, fuzzy name match ("Did you mean…?"), spoken amounts | — |
+| 4 | Error handling: Retry button, tap fallbacks and Change language after two misses, low-confidence retry, en-IN retry, chime when no voice, fuzzy name match ("Did you mean…?") and "Has X paid?", spoken amounts (SMS wins) | Done (en-IN retry and no-voice chime take effect once other languages exist) |
 | 5 | Marathi and Hindi | — |
 | 6 | Kannada, Tamil and Telugu | — |
 | 7 | **AI understanding** (planned, not built; see below) | Planned |

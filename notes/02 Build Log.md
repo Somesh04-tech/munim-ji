@@ -141,3 +141,31 @@ The requirements come from the Build for Bharat Round 2 dashboard: a public repo
 - **Scenario B, 6 s pause then "chit fund", then "haan":** recognised normally and the payment was saved.
 - `tests/logic.test.js`: all checks pass.
 - **Not yet verified on a real Android phone:** please test.
+
+## Step 4: Error handling (2026-11-28)
+
+**Built**
+- **Retry button:** after a miss, a large **🎤 Say it again** button appears first in the answer area. It stops any speech and listens again.
+  - After the second miss, a **🌐 Change language** button is added. The brief: "if it fails twice… show the language buttons".
+  - Auto-listening stops; the category, yes/no and Retry buttons stay. Any heard answer or state change clears the miss UI.
+- **Low confidence:** below `MIN_CONFIDENCE` (0.3; 0 means "not reported" and is accepted), the transcript is still shown but treated as a miss. It's safer to ask again than to save a wrong money entry.
+- **"Did you mean …?"** (`matchMember`): Levenshtein similarity on full and first names, plus a sound-alike key (x→ks, w→v, sh/ch/z→s, ph→f, vowels collapsed, h dropped, doubled letters merged).
+  - An exact full or first name is used directly. A close match (score ≥ 0.6) asks first, via the new state `await_name_confirm`. Otherwise the name is kept as said, e.g. "Anil".
+  - Used for "send to X" / "someone else" → name, and for the new global question **"Has / Did X pay?"**, which answers "Yes, … has paid 2,000 rupees this month" or "No, … has not paid".
+  - "Has everyone paid?" gives the pending list.
+- **Spoken amounts** (`parseSpokenAmount`): handles digits, "2,000", English number words ("fifteen hundred", "two thousand five hundred"), lakh and "2k".
+  - If the owner says an amount different from the SMS, Munim Ji says *"You said 1,500, but the bank message says 2,000 rupees. I will use 2,000."*
+  - A "yes" that comes with a different amount does **not** save; it asks again.
+- **No voice for the language:** Munim Ji shows a banner once, then shows the text and plays a chime instead of speaking in another language. It applies to non-English languages only, so it takes effect in step 5.
+- **en-IN retry:** after the first miss in a non-English language, the next listening session uses `en-IN` once. This also takes effect in step 5.
+
+**Verified**
+- `tests/logic.test.js`: all checks pass. New checks cover 10 spoken-amount cases, 8 fuzzy-name cases, "has / did X pay" (including "not", "who has not paid" and "has everyone paid"), and yes/no in the name check.
+- Headless Chrome with a fake recognizer:
+  1. Announcement, then "someone else", then "vyankatesh" → **"Did you mean Venkatesh Reddy?"**
+  2. "haan" → confirm question.
+  3. "yes fifteen hundred" → **amount-mismatch notice, asked again**.
+  4. "yes" → saved as money for Venkatesh Reddy, ₹2,000.
+  5. Next payment with silence → one re-ask, then "still could not hear you". The screen shows **Say it again | Chit fund | Personal | Someone else | Change language**.
+  6. "has laxmi paid" → "Did you mean Lakshmi Iyer?" → "yes" → "No, Lakshmi Iyer has not paid this month", then back to the open question.
+- **Not yet verified** on a real phone.

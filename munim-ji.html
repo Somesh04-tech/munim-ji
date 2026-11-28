@@ -88,6 +88,8 @@
   }
   .choice.yes { background: var(--green); color: #fff; }
   .choice.no { border-color: var(--red); color: var(--red); }
+  .choice.retry { background: var(--green-dark); border-color: var(--green-dark); color: #fff; }
+  .choice.alt { border-color: var(--line); color: var(--ink); font-size: 1.1rem; min-height: 56px; }
   .choice.wa {
     background: #1fa855; border-color: #1fa855; color: #fff; text-decoration: none;
     display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 14px;
@@ -346,6 +348,9 @@ const LANG = {
       micBlocked: 'The microphone is blocked. Allow it in browser settings, or type in the box below.',
       noMic: 'No microphone was found. Check the mic, or type in the box below.',
       netError: 'Speech recognition needs internet. Check the connection, or type in the box below.',
+      noVoice: 'This phone has no voice for this language, so Munim Ji will show the words and play a chime.',
+      retry: '🎤 Say it again',
+      changeLanguage: '🌐 Change language',
     },
     cat: { chit: 'Chit fund', personal: 'Personal', other: 'Someone else' },
     say: {
@@ -381,6 +386,11 @@ const LANG = {
       remindStopped: 'Okay, stopped the reminders.',
       tapToOpen: 'Tap the green button to open WhatsApp.',
       finishFirst: 'Let us finish this first.',
+      didYouMean: name => `Did you mean ${name}?`,
+      notAMember: name => `I could not find ${name} among the members.`,
+      memberPaid: (name, amt) => `Yes, ${name} has paid ${amt} rupees this month.`,
+      memberNotPaid: name => `No, ${name} has not paid this month.`,
+      amountMismatch: (said, sms) => `You said ${said}, but the bank message says ${sms} rupees. I will use ${sms}.`,
     },
     // WhatsApp reminder text. Greeting differs per language (Namaskar / Vanakkam / Namaskaram / Namaskara).
     reminder: (first, amt) => `Namaskar ${first}, this month's chit amount of Rs ${amt} is pending. Please pay when convenient. Thank you.`,
@@ -401,12 +411,23 @@ const LANG = {
       /\bfor (.+)$/,
       /\bto (.+)$/,
     ],
+    // Spoken amounts in words, e.g. "fifteen hundred", "two thousand five hundred", "1 lakh", "2k".
+    numbers: {
+      units: { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+               eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 },
+      tens: { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 },
+      scales: { hundred: 100, thousand: 1000, lakh: 100000, lac: 100000, lakhs: 100000 },
+      joiners: ['and'],
+    },
+    // "Has Venkatesh paid?" / "Did Lakshmi pay?"
+    memberStatus: /\b(?:has|did|is)\s+(.+?)\s+(?:paid|pay|payed)\b/,
+    notAPerson: ['not', 'everyone', 'everybody', 'anyone', 'anybody', 'who', 'he', 'she', 'they', 'all', 'it', 'this', 'that'],
     notAName: ['someone', 'someone else', 'somebody', 'somebody else', 'other', 'others', 'else', 'him', 'her', 'them', 'it', 'me', 'please'],
     commands: {
       changeLanguage: ['change language', 'language', 'other language', 'bhasha', 'bhaasha'],
       cancel: ['cancel', 'stop', 'leave it', 'forget it', 'never mind', 'nevermind', 'rehne do', 'chhodo', 'sodun de'],
       pending: ['hasnt paid', 'has not paid', 'havent paid', 'have not paid', 'not paid', 'didnt pay', 'did not pay',
-                'yet to pay', 'not yet paid', 'pending', 'unpaid', 'who owes', 'baki', 'baaki'],
+                'yet to pay', 'not yet paid', 'pending', 'unpaid', 'who owes', 'everyone paid', 'everybody paid', 'all paid', 'baki', 'baaki'],
       totals: ['how much', 'total', 'totals', 'came in', 'collection', 'collected', 'kitna', 'kitne'],
       export: ['export', 'download', 'csv', 'excel', 'spreadsheet', 'sheet'],
       remind: ['remind', 'remind them', 'reminder', 'reminders', 'send reminder', 'send reminders', 'whatsapp', 'message them', 'yaad dilao', 'aathvan'],
@@ -550,8 +571,83 @@ function cleanName(s, Lx) {
   return titleCase(joined);
 }
 
+/** Amount spoken as digits or words ("2000", "2,000", "two thousand", "fifteen hundred", "2k"). Null if none. */
+function parseSpokenAmount(text, Lx) {
+  const N = Lx.numbers;
+  const toks = normalize(String(text).replace(/(\d),(?=\d)/g, '$1')).split(' ');
+  let total = 0, cur = 0, found = false;
+  for (const t of toks) {
+    if (/^\d+$/.test(t)) { cur += parseInt(t, 10); found = true; continue; }
+    const k = t.match(/^(\d+)k$/);
+    if (k) { total += parseInt(k[1], 10) * 1000; found = true; continue; }
+    if (t in N.units) { cur += N.units[t]; found = true; continue; }
+    if (t in N.tens) { cur += N.tens[t]; found = true; continue; }
+    if (t in N.scales && found) {
+      const sc = N.scales[t];
+      if (cur === 0) cur = 1;
+      if (sc >= 1000) { total += cur * sc; cur = 0; } else cur *= sc;
+      continue;
+    }
+    if (found && N.joiners.includes(t)) continue;
+    if (found) break;               // the first number phrase only
+  }
+  const v = total + cur;
+  return found && v >= 10 ? v : null;   // ignore tiny numbers ("option 2")
+}
+
+function levenshtein(a, b) {
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+const similarity = (a, b) => (!a || !b) ? 0 : 1 - levenshtein(a, b) / Math.max(a.length, b.length);
+
+/** Rough sound-alike key for Indian names spoken with different accents: Laxmi≈Lakshmi, Vyankatesh≈Venkatesh. */
+function soundKey(s) {
+  return normalize(s).replace(/\s+/g, '')
+    .replace(/x/g, 'ks').replace(/w/g, 'v').replace(/(sh|ch|z)/g, 's').replace(/ph/g, 'f')
+    .replace(/[aeiouy]+/g, 'a').replace(/h/g, '').replace(/(.)\1+/g, '$1');
+}
+
+/**
+ * Best member for a spoken name. exact = same full or first name (use it directly);
+ * otherwise a close match that must be confirmed ("Did you mean …?"). Null if nothing is close.
+ */
+function matchMember(said, members) {
+  const n = normalize(said);
+  if (!n) return null;
+  let best = null;
+  for (const m of members) {
+    const full = normalize(m.name), first = full.split(' ')[0];
+    if (n === full || n === first) return { member: m, score: 1, exact: true };
+    const score = Math.max(
+      similarity(n, full), similarity(n, first),
+      similarity(soundKey(n), soundKey(full)), similarity(soundKey(n), soundKey(first)));
+    if (!best || score > best.score) best = { member: m, score, exact: false };
+  }
+  return best && best.score >= 0.6 ? best : null;
+}
+
 /** Turn an utterance into an intent, given the current conversation state. */
 function interpret(text, st, Lx) {
+  const intent = interpretCore(text, st, Lx);
+  // Note any amount the owner said while answering about a payment; the SMS amount always wins.
+  if ((st === 'await_category' || st === 'await_confirm') && ['category', 'yes'].includes(intent.type)) {
+    const amount = parseSpokenAmount(text, Lx);
+    if (amount) intent.amount = amount;
+  }
+  return intent;
+}
+
+function interpretCore(text, st, Lx) {
   const n = normalize(text);
   if (!n) return { type: 'empty' };
 
@@ -560,6 +656,11 @@ function interpret(text, st, Lx) {
   if (matchAny(n, c.changeLanguage)) return { type: 'change_language' };
   if (matchAny(n, c.cancel)) return { type: 'cancel' };
   if (matchAny(n, c.remind)) return { type: 'remind' };   // before 'pending': "remind the pending ones"
+  const ms = n.match(Lx.memberStatus);                     // "has Venkatesh paid?" (before 'pending')
+  if (ms) {
+    const who = ms[1].replace(/\s+(not|already|yet)$/, '').trim();
+    if (who && !Lx.notAPerson.some(w => who === w || who.startsWith(w + ' '))) return { type: 'member_status', name: who };
+  }
   if (matchAny(n, c.pending)) return { type: 'pending' };
   if (matchAny(n, c.totals)) return { type: 'totals' };
   if (matchAny(n, c.export)) return { type: 'export' };
@@ -572,7 +673,7 @@ function interpret(text, st, Lx) {
     const who = extractWhom(n, Lx) || cleanName(n, Lx);
     if (who) return { type: 'name', value: who };
   }
-  if (st === 'await_remind_confirm') {
+  if (st === 'await_remind_confirm' || st === 'await_name_confirm') {
     const yn = detectYesNo(n, Lx);
     if (yn) return { type: yn };
   }
@@ -634,7 +735,7 @@ function toCsv(ledger, Lx) {
 const STORE_KEY = 'munimji.lang';
 const app = {
   lang: null,
-  state: 'idle',          // idle | await_category | await_other_name | await_confirm | await_remind_confirm | reminding
+  state: 'idle',          // idle | await_category | await_other_name | await_confirm | await_name_confirm | await_remind_confirm | reminding
   pending: null,          // the payment being asked about: { raw, amount, name, cat, forWhom }
   ledger: [],
   started: false,         // true after the owner presses Start (browser needs one tap for sound + mic)
@@ -642,6 +743,11 @@ const app = {
   seenSms: new Set(),     // ignore the same SMS twice
   speaking: false,
   listenUntil: 0,         // keep re-listening quietly until this time (ms)
+  missLevel: 0,           // 1 after a miss (show Retry), 2 after two (also show Change language)
+  nameCheck: null,        // "Did you mean …?" in progress: { kind: 'forWhom'|'status', said, member, back }
+  englishRetry: false,    // next listening session uses en-IN (owners mix in English words)
+  sessionLang: null,
+  noVoiceWarned: false,
   remind: null,           // { list, i, opened, skipped } while sending reminders
   reminded: new Set(),    // member names reminded this session
   missCount: 0,
@@ -844,10 +950,25 @@ function renderChoices() {
     add(Lx.cat.other, '', { type: 'category', cat: 'other', forWhom: null });
   } else if (app.state === 'reminding') {
     renderReminderCard(box);
-  } else if (app.state === 'await_confirm' || app.state === 'await_remind_confirm') {
+  } else if (['await_confirm', 'await_remind_confirm', 'await_name_confirm'].includes(app.state)) {
     box.classList.add('two');
     add(Lx.ui.yes, 'yes', { type: 'yes' });
     add(Lx.ui.no, 'no', { type: 'no' });
+  }
+  // After a miss: a big Retry button first; after two misses also Change language.
+  if (app.missLevel && app.state !== 'reminding') {
+    box.classList.remove('two');
+    const retry = document.createElement('button');
+    retry.className = 'choice retry';
+    retry.textContent = Lx.ui.retry;
+    retry.onclick = () => {
+      speakToken++; app.speaking = false;
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
+      app.missLevel = 0; renderChoices();
+      startListening();
+    };
+    box.prepend(retry);
+    if (app.missLevel >= 2) add(Lx.ui.changeLanguage, 'alt', { type: 'change_language' });
   }
 }
 
@@ -1000,6 +1121,7 @@ function announce(sms) {
 /* ---------- Conversation ---------- */
 function setState(st) {
   app.state = st;
+  app.missLevel = 0;
   if (st === 'idle') { app.pending = null; app.remind = null; }
   renderPayment();
   renderChoices();
@@ -1016,6 +1138,7 @@ function currentQuestion() {
   const p = app.pending, S = L().say, r = app.remind;
   if (app.state === 'await_remind_confirm') return S.remindConfirm(r.list.length, L().list(r.list.map(m => firstName(m.name))));
   if (app.state === 'reminding') return S.remindStep(r.i + 1, r.list.length, r.list[r.i].name);
+  if (app.state === 'await_name_confirm') return S.didYouMean(app.nameCheck.member.name);
   if (!p) return '';
   if (app.state === 'await_category') return S.reaskCategory(p.name, fmt(p.amount));
   if (app.state === 'await_other_name') return S.askWhom;
@@ -1028,20 +1151,55 @@ function withReprompt(text) { return inFlow() ? text + ' ' + currentQuestion() :
 
 function handleUtterance(text, source = 'heard', confidence = null) {
   showTranscript(text, source, false, confidence);
+  if (app.missLevel) { app.missLevel = 0; renderChoices(); }
   act(interpret(text, app.state, L()));
+}
+
+/** "Yes, Venkatesh Reddy has paid 2,000 rupees this month." / "No, … has not paid". */
+function memberStatusText(m) {
+  const S = L().say, now = new Date();
+  const paid = app.ledger
+    .filter(r => r.cat === 'chit' && sameMonth(r.date, now) && nameKey(r.name) === nameKey(m.name))
+    .reduce((sum, r) => sum + r.amount, 0);
+  return paid ? S.memberPaid(m.name, fmt(paid)) : S.memberNotPaid(m.name);
+}
+
+/** Who the money is for. Close-but-not-exact member names get "Did you mean …?" instead of a guess. */
+function setForWhom(said, prefix = '') {
+  const m = matchMember(said, MEMBERS);
+  if (m && !m.exact) {
+    app.nameCheck = { kind: 'forWhom', said, member: m.member, back: 'await_confirm' };
+    setState('await_name_confirm');
+  } else {
+    app.pending.forWhom = m ? m.member.name : said;
+    setState('await_confirm');
+  }
+  say(prefix + currentQuestion(), { listen: true });
 }
 
 function act(intent) {
   const S = L().say;
+  // The SMS amount always wins over a spoken one; say so when they differ.
+  const amountNote = (app.pending && intent.amount && intent.amount !== app.pending.amount)
+    ? S.amountMismatch(fmt(intent.amount), fmt(app.pending.amount)) + ' ' : '';
   switch (intent.type) {
     case 'change_language':
       // Keep an unanswered payment: it is asked again after the language is chosen.
       if (app.pending) app.queue.unshift({ raw: app.pending.raw, amount: app.pending.amount, name: app.pending.name });
+      app.nameCheck = null;
       setState('idle');
       showLangScreen();
       return;
 
     case 'cancel':
+      if (app.state === 'await_name_confirm' && app.nameCheck.kind === 'status') {
+        const back = app.nameCheck.back;
+        app.nameCheck = null;
+        setState(back);
+        say(withReprompt(S.nothingToCancel), { listen: inFlow() });
+        return;
+      }
+      app.nameCheck = null;
       if (app.state === 'reminding' || app.state === 'await_remind_confirm') {
         const msg = app.state === 'reminding' ? S.remindStopped : S.remindCancelled;
         setState('idle'); say(msg);
@@ -1078,6 +1236,19 @@ function act(intent) {
       return;
     }
 
+    case 'member_status': {
+      const m = matchMember(intent.name, MEMBERS);
+      if (!m) { say(withReprompt(S.notAMember(titleCase(intent.name))), { listen: inFlow() }); return; }
+      if (!m.exact) {
+        app.nameCheck = { kind: 'status', said: intent.name, member: m.member, back: app.state };
+        setState('await_name_confirm');
+        say(currentQuestion(), { listen: true });
+        return;
+      }
+      say(withReprompt(memberStatusText(m.member)), { listen: inFlow() });
+      return;
+    }
+
     case 'skip':
       if (app.state !== 'reminding') return act({ type: 'unclear' });
       app.remind.skipped++;
@@ -1100,22 +1271,40 @@ function act(intent) {
       app.pending.forWhom = intent.forWhom || null;
       if (intent.cat === 'other' && !app.pending.forWhom) {
         setState('await_other_name');
-        say(S.askWhom, { listen: true });
+        say(amountNote + S.askWhom, { listen: true });
+      } else if (intent.cat === 'other') {
+        setForWhom(app.pending.forWhom, amountNote);
       } else {
         setState('await_confirm');
-        say(currentQuestion(), { listen: true });
+        say(amountNote + currentQuestion(), { listen: true });
       }
       return;
     }
 
     case 'name':
       if (app.state !== 'await_other_name') return act({ type: 'unclear' });
-      app.pending.forWhom = intent.value;
-      setState('await_confirm');
-      say(currentQuestion(), { listen: true });
+      setForWhom(intent.value);
       return;
 
     case 'yes':
+      if (app.state === 'await_name_confirm') {
+        const nc = app.nameCheck;
+        app.nameCheck = null;
+        if (nc.kind === 'forWhom') {
+          app.pending.forWhom = nc.member.name;
+          setState('await_confirm');
+          say(currentQuestion(), { listen: true });
+        } else {
+          setState(nc.back);
+          say(withReprompt(memberStatusText(nc.member)), { listen: inFlow() });
+        }
+        return;
+      }
+      if (app.state === 'await_confirm' && amountNote) {
+        // Never save on a "yes" that came with a different amount: explain, then ask again.
+        say(amountNote + currentQuestion(), { listen: true });
+        return;
+      }
       if (app.state === 'await_remind_confirm') {
         setState('reminding');
         say(currentQuestion());
@@ -1126,6 +1315,19 @@ function act(intent) {
       return;
 
     case 'no':
+      if (app.state === 'await_name_confirm') {
+        const nc = app.nameCheck;
+        app.nameCheck = null;
+        if (nc.kind === 'forWhom') {
+          app.pending.forWhom = titleCase(nc.said);   // keep the name as said
+          setState('await_confirm');
+          say(currentQuestion(), { listen: true });
+        } else {
+          setState(nc.back);
+          say(withReprompt(S.notAMember(titleCase(nc.said))), { listen: inFlow() });
+        }
+        return;
+      }
       if (app.state === 'await_remind_confirm') { setState('idle'); say(S.remindCancelled); return; }
       if (app.state !== 'await_confirm') return act({ type: 'unclear' });
       app.pending.cat = null; app.pending.forWhom = null;
@@ -1138,7 +1340,7 @@ function act(intent) {
       return;
 
     default: // unclear
-      if (app.state === 'await_confirm' || app.state === 'await_remind_confirm') say(S.yesOrNo + ' ' + currentQuestion(), { listen: true });
+      if (['await_confirm', 'await_remind_confirm', 'await_name_confirm'].includes(app.state)) say(S.yesOrNo + ' ' + currentQuestion(), { listen: true });
       else if (app.state === 'reminding') say(S.tapToOpen);
       else say(withReprompt(S.help), { listen: inFlow() });
   }
@@ -1160,12 +1362,18 @@ function saveEntry() {
 function onNothingHeard() {
   app.missCount++;
   if (app.missCount < 2) {
-    // First miss: ask again and listen again.
+    // First miss: big Retry button, ask again and listen again.
+    // In other languages, the retry listens in Indian English once (owners mix in English words).
+    if (!L().speech.startsWith('en')) app.englishRetry = true;
+    app.missLevel = 1;
+    renderChoices();
     say(withReprompt(L().say.notHeard), { listen: inFlow() });
     return;
   }
-  // Second miss: stop listening by itself. The mic and the answer buttons stay on screen.
+  // Second miss: stop listening by itself. Retry, the answer buttons and Change language stay on screen.
   app.missCount = 0;
+  app.missLevel = 2;
+  renderChoices();
   say(L().say.stillNotHeard);
 }
 
@@ -1194,9 +1402,17 @@ function say(text, opts = {}) {
   if (!('speechSynthesis' in window)) { after(); return; }
 
   speechSynthesis.cancel();
+  const v = pickVoice();
+  if (!v && voices.length && !L().speech.startsWith('en')) {
+    // No voice for this language on this phone: show the words and chime, never speak another language.
+    if (!app.noVoiceWarned) { showBanner(L().ui.noVoice); app.noVoiceWarned = true; }
+    chime();
+    setStatus('');
+    setTimeout(after, Math.min(6000, 1200 + text.length * 45));
+    return;
+  }
   const u = new SpeechSynthesisUtterance(text);
   u.lang = L().speech;
-  const v = pickVoice();
   if (v) u.voice = v;
   u.rate = 0.95;
   let done = false;
@@ -1213,6 +1429,8 @@ function say(text, opts = {}) {
 // How long the owner gets to start answering. Chrome ends a session after a few seconds
 // of silence (on Android often ~3 s), so silent endings inside this window restart quietly.
 const LISTEN_WINDOW_MS = 12000;
+// Below this recognition confidence (0–1) the app asks again instead of acting. 0 means "not reported".
+const MIN_CONFIDENCE = 0.3;
 
 /** Start listening only after the speech engine has really gone quiet, plus a short pause. */
 function listenWhenQuiet(token, waited = 0) {
@@ -1241,11 +1459,15 @@ function stopListening() {
 
 function startListening(fresh = true) {
   if (!SR || listening) return;
-  if (fresh) app.listenUntil = Date.now() + LISTEN_WINDOW_MS;
+  if (fresh) {
+    app.listenUntil = Date.now() + LISTEN_WINDOW_MS;
+    app.sessionLang = app.englishRetry ? 'en-IN' : L().speech;
+    app.englishRetry = false;
+  }
   const r = new SR();
   rec = r;
   listening = true;                   // set now, so a second call can't open a parallel session
-  r.lang = L().speech;
+  r.lang = app.sessionLang || L().speech;
   r.interimResults = true;
   r.continuous = false;
   r.maxAlternatives = 3;
@@ -1285,8 +1507,15 @@ function startListening(fresh = true) {
 
     const heard = (r.finalText || r.interimText || '').trim();   // use partial words if Chrome never finalised them
     if (heard) {
+      const conf = r.finalText ? r.finalConf : null;
+      if (conf && conf < MIN_CONFIDENCE) {
+        // Too unsure to act on (a wrong money entry is worse than asking again).
+        showTranscript(heard, 'heard', false, conf);
+        onNothingHeard();
+        return;
+      }
       app.missCount = 0;
-      handleUtterance(heard, 'heard', r.finalText ? r.finalConf : null);
+      handleUtterance(heard, 'heard', conf);
       return;
     }
     // Silence: keep listening quietly until the answer window is over.

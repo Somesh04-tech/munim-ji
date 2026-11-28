@@ -32,7 +32,17 @@ Munim Ji speaks first. You never pick a message; it activates by itself when mon
 8. Say **"Remind them"**, then **"yes"**. For each pending member, tap **Open WhatsApp** and the reminder is filled in, so you only tap Send.
 9. Say **"download"** to export the ledger as CSV.
 
-These also work: "send to Sunil", "no, personal" (corrects the category), "cancel", "change language". The yes/no words come from all six languages: haan, ho, aamaam, avunu, houdu / nahi, illa, kadhu.
+These also work:
+- "send to Sunil"
+- "no, personal", which corrects the category
+- "Has Venkatesh paid?"
+- "cancel"
+- "change language"
+
+**When something goes wrong:**
+- **Names said differently:** a close name gets a check, e.g. *"vyankatesh"* → *"Did you mean Venkatesh Reddy?"*
+- **A different amount:** if you say an amount that differs from the SMS, Munim Ji uses the SMS amount and says so.
+- **Silence:** after 12 s of silence it asks again and shows a big **Say it again** button. After a second silence it stops listening and shows tap buttons plus **Change language**. The yes/no words come from all six languages: haan, ho, aamaam, avunu, houdu / nahi, illa, kadhu.
 
 ## How it works
 
