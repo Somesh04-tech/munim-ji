@@ -3,12 +3,16 @@ const fs=require('fs'),vm=require('vm');
 const html=fs.readFileSync(require('path').join(__dirname,'..','munim-ji.html'),'utf8');
 const js=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const ctx={console};vm.createContext(ctx);
-vm.runInContext(js+';globalThis.T={waLink,toCsv,parseSms,filterInbox,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SMS_INBOX};',ctx);
-const {waLink,toCsv,parseSms,filterInbox,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SMS_INBOX}=ctx.T;
+vm.runInContext(js+';globalThis.T={waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES};',ctx);
+const {waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES}=ctx.T;
 let fail=0;const eq=(a,b,m)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok){fail++;console.log('FAIL',m,'\n got',JSON.stringify(a),'\n want',JSON.stringify(b));}};
-const f=filterInbox(SMS_INBOX);
-eq(f.hidden,1,'otp hidden');
-eq(f.shown.map(s=>[s.name,s.amount]),[["Ramesh Patil",2000],["Priya Sharma",2000],["Venkatesh Reddy",2000],["Lakshmi Iyer",2000],["Suresh Kumar",500]],'parse');
+// SMS classification: credits are read, everything else is ignored
+const cls=SIM_SAMPLES.map(x=>{const c=classifySms(x.text);return c.kind==='credit'?[c.name,c.amount]:c.reason;});
+eq(cls,[["Ramesh Patil",2000],["Priya Sharma",2000],["Venkatesh Reddy",2000],["Lakshmi Iyer",2000],["Suresh Kumar",500],'otp','debit','debit','unrecognised'],'classify samples');
+eq(classifySms('Your OTP is 1234 for Rs 2000 credited from RAMESH PATIL').reason,'otp','otp wins even with credit words');
+eq(classifySms('Happy Diwali from your bank!').reason,'not_credit','not a credit');
+let allCredit=true;for(let i=0;i<200;i++){const t=randomCreditSms();const c=classifySms(t);if(c.kind!=='credit'||!c.amount||!c.name){allCredit=false;console.log('bad random',t,c);break;}}
+eq(allCredit,true,'random credits all parse');
 const en=LANG.en, I=(t,s)=>{const r=interpret(t,s,en);return JSON.parse(JSON.stringify(r));};
 eq(I('Chit fund','await_category'),{type:'category',cat:'chit',forWhom:null},'chit');
 eq(I('bhishi','await_category').cat,'chit','bhishi');

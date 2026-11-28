@@ -104,18 +104,49 @@
   .payment .big { font-size: 1.5rem; font-weight: 700; margin: 2px 0; }
   .payment .raw { font-size: 0.85rem; color: var(--muted); font-family: ui-monospace, Menlo, monospace; word-break: break-word; }
 
-  /* SMS */
-  .sms-btn {
-    margin-top: 18px; width: 100%; min-height: 60px; border-radius: 16px;
-    border: 2px solid var(--saffron); background: #fff; color: var(--saffron); font-size: 1.15rem; font-weight: 700;
+  /* Start screen */
+  #startScreen { text-align: center; padding-block: 36px 20px; }
+  .start-lead { font-size: 1.3rem; font-weight: 600; margin: 0 0 24px; }
+  .start-btn {
+    width: 100%; min-height: 96px; border-radius: 24px; border: 0;
+    background: var(--green-dark); color: #fff; font-size: 1.6rem; font-weight: 800;
+    box-shadow: 0 8px 24px rgba(20, 83, 45, .3);
   }
-  .sms-list { margin-top: 10px; display: grid; gap: 8px; }
-  .sms {
-    text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 12px;
-    padding: 12px; font-size: 0.95rem; color: var(--ink);
+  #startScreen .note { margin-top: 14px; font-size: .95rem; }
+  .live { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: .8rem; font-weight: 700; color: var(--green); }
+  .live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: blink 1.6s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+
+  /* Page layout: owner app + demo-only bank simulator */
+  .page { max-width: 1180px; margin: 0 auto; display: grid; gap: 8px; }
+  @media (min-width: 1100px) {
+    .page { grid-template-columns: minmax(0, 640px) minmax(0, 420px); justify-content: center; align-items: start; gap: 32px; }
+    .sim { position: sticky; top: 16px; }
   }
-  .sms:disabled { opacity: .5; }
-  .sms .tag { display: inline-block; font-size: .75rem; font-weight: 700; color: var(--green); margin-left: 6px; }
+
+  /* Bank simulator (DEMO ONLY) */
+  .sim {
+    background: #1f2937; color: #e5e7eb; border: 3px dashed #f59e0b; border-radius: 18px;
+    padding: 16px; margin-top: 28px; font-size: .95rem;
+  }
+  .sim h2 { margin: 6px 0 4px; font-size: 1.15rem; color: #fff; }
+  .sim h3 { margin: 16px 0 6px; font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; color: #9ca3af; }
+  .sim p { margin: 0 0 10px; color: #9ca3af; font-size: .85rem; }
+  .sim code { color: #fcd34d; }
+  .sim-tag { display: inline-block; background: #f59e0b; color: #1f2937; font-weight: 800; font-size: .75rem; padding: 3px 10px; border-radius: 999px; letter-spacing: .04em; }
+  .sim-buttons { display: grid; gap: 6px; }
+  .sim button { background: #374151; color: #fff; border: 0; border-radius: 10px; padding: 10px 12px; text-align: left; font-size: .9rem; min-height: 44px; }
+  .sim button:active { background: #4b5563; }
+  .sim #simRandom { background: #b45309; margin-top: 8px; width: 100%; text-align: center; font-weight: 700; }
+  .sim-auto { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .sim-auto input { width: 20px; height: 20px; }
+  .sim-auto select { font: inherit; border-radius: 8px; padding: 4px 6px; }
+  .sim ol { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; display: grid; gap: 6px; }
+  .sim li { background: #111827; border-radius: 10px; padding: 8px 10px; }
+  .sim-out { font-weight: 700; font-size: .85rem; }
+  .sim li.ok .sim-out { color: #86efac; }
+  .sim li.ign .sim-out { color: #fca5a5; }
+  .sim-sms { font-family: ui-monospace, Menlo, monospace; font-size: .75rem; color: #9ca3af; word-break: break-word; margin-top: 2px; }
   .note { font-size: .85rem; color: var(--muted); margin: 4px 2px 0; }
 
   /* Ledger */
@@ -172,11 +203,13 @@
 </style>
 </head>
 <body>
+<div class="page">
 <div class="wrap">
   <header>
     <div>
       <h1>Munim Ji</h1>
       <p class="tagline" data-ui="tagline"></p>
+      <p class="live" id="livePill" hidden><span class="dot"></span><span data-ui="live"></span></p>
     </div>
     <button class="chip" id="langChip" hidden></button>
   </header>
@@ -187,6 +220,13 @@
     <div class="lang-grid" id="langGrid"></div>
   </section>
 
+  <!-- Start screen: one tap so the browser allows sound and the microphone -->
+  <section id="startScreen" hidden>
+    <p class="start-lead" data-ui="startLead"></p>
+    <button class="start-btn" id="startBtn" data-ui="startButton"></button>
+    <p class="note" data-ui="startNote"></p>
+  </section>
+
   <!-- Main app -->
   <main id="app" hidden>
     <div class="banner" id="banner" hidden></div>
@@ -195,15 +235,12 @@
     <div class="transcript" id="transcript"></div>
 
     <div class="payment" id="payment" hidden>
-      <div class="label" data-ui="newPayment"></div>
+      <div class="label" id="payLabel"></div>
       <div class="big" id="payBig"></div>
       <div class="raw" id="payRaw"></div>
     </div>
 
     <div class="choices" id="choices"></div>
-
-    <button class="sms-btn" id="smsBtn" data-ui="simulate"></button>
-    <div class="sms-list" id="smsList" hidden></div>
 
     <div class="section-row">
       <h2 class="section" data-ui="ledger"></h2>
@@ -234,6 +271,21 @@
       </form>
     </details>
   </main>
+</div>
+
+<!-- ===== DEMO ONLY: not part of the owner's app ===== -->
+<aside class="sim" id="bankSim" aria-label="Bank simulator, demo only">
+  <span class="sim-tag">DEMO ONLY · not part of Munim Ji</span>
+  <h2>Bank simulator</h2>
+  <p>Pretends to be the phone's SMS inbox. Every message goes through <code>onIncomingSms(text)</code>, which a real Android app or bank webhook would call instead.</p>
+  <div class="sim-buttons" id="simButtons"></div>
+  <button type="button" id="simRandom">Send a random credit</button>
+  <label class="sim-auto"><input type="checkbox" id="simAuto"> Auto-send a message every
+    <select id="simEvery"><option value="15">15 s</option><option value="30" selected>30 s</option><option value="60">60 s</option></select>
+  </label>
+  <h3>What happened</h3>
+  <ol id="simLog"></ol>
+</aside>
 </div>
 
 <div class="micbar" id="micbar" hidden>
@@ -267,10 +319,11 @@ const LANG = {
       heard: 'Heard',
       typed: 'Typed',
       tapped: 'Tapped',
-      simulate: 'Simulate incoming SMS',
-      hideSms: 'Hide messages',
-      otpHidden: n => `${n} OTP message hidden for safety.`,
-      savedTag: 'Saved',
+      startLead: 'Munim Ji listens for bank messages and speaks to you when money comes in.',
+      startButton: '▶ Start Munim Ji',
+      startNote: 'Press once so the phone allows sound and the microphone.',
+      live: 'Watching for payments',
+      waiting: n => `${n} more waiting`,
       newPayment: 'New payment',
       ledger: 'Ledger',
       colDate: 'Date', colName: 'Name', colAmount: 'Amount', colCategory: 'Category',
@@ -294,8 +347,9 @@ const LANG = {
     },
     cat: { chit: 'Chit fund', personal: 'Personal', other: 'Someone else' },
     say: {
-      welcome: 'Namaste, I am Munim Ji. Tap Simulate SMS to record a payment.',
-      askCategory: (name, amt) => `${name} sent ${amt} rupees. Is this chit fund, personal, or for someone else?`,
+      welcome: 'Namaste, I am Munim Ji. Press Start, and I will speak whenever money comes in.',
+      started: 'Munim Ji is on. I will tell you when money comes in.',
+      announce: (name, amt) => `Sir, ${name} sent you ${amt} rupees. Is this chit fund, personal, or for someone else?`,
       reaskCategory: (name, amt) => `${amt} rupees from ${name}. Chit fund, personal, or for someone else?`,
       askWhom: 'Who is this money for?',
       catText: { chit: 'chit fund', personal: 'personal', other: who => (who ? `money for ${who}` : 'money for someone else') },
@@ -382,13 +436,24 @@ const MEMBERS = [
   { name: 'Kavita Joshi',    phone: '919800000008', amount: 2000 },
 ];
 
-const SMS_INBOX = [
-  'Rs 2000 credited to A/c XX1234 from RAMESH PATIL via UPI. Ref 412345678901.',
-  'INR 2,000.00 credited to your A/c XX1234 on 28-11 by VPA priya.s@okaxis (PRIYA SHARMA). UPI Ref 433210987654.',
-  '482913 is your OTP for a transaction of Rs 5,000 at ONLINE STORE. Do not share it with anyone.',
-  'Your A/c XX1234 is credited with Rs.2,000.00 by VENKATESH REDDY. UPI Ref No 455501234567.',
-  'Rs 2000.00 received from LAKSHMI IYER in A/c XX1234 via IMPS.',
-  'Rs 500 credited to A/c XX1234 from SURESH KUMAR via UPI. Ref 466609876543.',
+// Sample bank messages for the demo-only simulator. Credits, plus messages that must be ignored.
+const SIM_SAMPLES = [
+  { label: 'Credit · Ramesh Patil ₹2,000',     text: 'Rs 2000 credited to A/c XX1234 from RAMESH PATIL via UPI. Ref 412345678901.' },
+  { label: 'Credit · Priya Sharma ₹2,000',     text: 'INR 2,000.00 credited to your A/c XX1234 on 28-11 by VPA priya.s@okaxis (PRIYA SHARMA). UPI Ref 433210987654.' },
+  { label: 'Credit · Venkatesh Reddy ₹2,000',  text: 'Your A/c XX1234 is credited with Rs.2,000.00 by VENKATESH REDDY. UPI Ref No 455501234567.' },
+  { label: 'Credit · Lakshmi Iyer ₹2,000',     text: 'Rs 2000.00 received from LAKSHMI IYER in A/c XX1234 via IMPS.' },
+  { label: 'Credit · Suresh Kumar ₹500',       text: 'Rs 500 credited to A/c XX1234 from SURESH KUMAR via UPI. Ref 466609876543.' },
+  { label: 'OTP (must be ignored)',            text: '482913 is your OTP for a transaction of Rs 5,000 at ONLINE STORE. Do not share it with anyone.' },
+  { label: 'Debit (must be ignored)',          text: 'Rs 1,250.00 debited from A/c XX1234 to VPA kirana.store@ybl on 28-11. UPI Ref 477712345678.' },
+  { label: 'Card spend (must be ignored)',     text: 'INR 799.00 spent on your Debit Card XX1234 at ONLINE STORE on 28-11.' },
+  { label: 'Loan advert (must be ignored)',    text: 'Get a pre-approved loan of Rs 5,00,000 credited instantly. Apply now!' },
+];
+const SIM_EXTRA_PAYERS = ['SURESH KUMAR', 'ANIL MEHTA', 'FATIMA SHAIKH'];
+const SIM_FORMATS = [
+  (n, a, r) => `Rs ${a} credited to A/c XX1234 from ${n} via UPI. Ref ${r}.`,
+  (n, a, r) => `INR ${a}.00 credited to your A/c XX1234 by VPA ${n.split(' ')[0].toLowerCase()}@okicici (${n}). UPI Ref ${r}.`,
+  (n, a, r) => `Your A/c XX1234 is credited with Rs.${a}.00 by ${n}. UPI Ref No ${r}.`,
+  (n, a, r) => `Rs ${a}.00 received from ${n} in A/c XX1234 via IMPS. Ref ${r}.`,
 ];
 
 /* =====================================================================
@@ -396,15 +461,27 @@ const SMS_INBOX = [
    ===================================================================== */
 const isOtp = text => /\bOTP\b/i.test(text);
 
-function filterInbox(inbox) {
-  const shown = [];
-  let hidden = 0;
-  inbox.forEach((raw, i) => {
-    if (isOtp(raw)) { hidden++; return; }
-    const parsed = parseSms(raw);
-    if (parsed) shown.push({ id: i, raw, ...parsed });
-  });
-  return { shown, hidden };
+/**
+ * Rules-based reading of a bank SMS. (A later AI step can replace this; these rules stay as the fallback.)
+ * Returns { kind: 'credit', amount, name } or { kind: 'ignored', reason: 'otp'|'debit'|'not_credit'|'unrecognised' }.
+ */
+function classifySms(raw) {
+  const t = String(raw || '');
+  if (isOtp(t)) return { kind: 'ignored', reason: 'otp' };
+  if (/\b(debited|spent|withdrawn|paid to|purchase)\b/i.test(t)) return { kind: 'ignored', reason: 'debit' };
+  if (!/\b(credited|received|deposited)\b/i.test(t)) return { kind: 'ignored', reason: 'not_credit' };
+  const p = parseSms(t);
+  if (!p) return { kind: 'ignored', reason: 'unrecognised' };
+  return { kind: 'credit', amount: p.amount, name: p.name };
+}
+
+function randomCreditSms(rand = Math.random) {
+  const pick = list => list[Math.floor(rand() * list.length)];
+  const ref = String(100000000000 + Math.floor(rand() * 899999999999));
+  let name, amount;
+  if (rand() < 0.75) { const m = pick(MEMBERS); name = m.name.toUpperCase(); amount = m.amount; }
+  else { name = pick(SIM_EXTRA_PAYERS); amount = 100 * (3 + Math.floor(rand() * 13)); }
+  return pick(SIM_FORMATS)(name, fmt(amount), ref);
 }
 
 function titleCase(s) {
@@ -555,9 +632,12 @@ const STORE_KEY = 'munimji.lang';
 const app = {
   lang: null,
   state: 'idle',          // idle | await_category | await_other_name | await_confirm | await_remind_confirm | reminding
-  pending: null,          // { smsId, amount, name, cat, forWhom }
+  pending: null,          // the payment being asked about: { raw, amount, name, cat, forWhom }
   ledger: [],
-  savedSms: new Set(),
+  started: false,         // true after the owner presses Start (browser needs one tap for sound + mic)
+  queue: [],              // credits waiting to be announced: { raw, amount, name }
+  seenSms: new Set(),     // ignore the same SMS twice
+  speaking: false,
   remind: null,           // { list, i, opened, skipped } while sending reminders
   reminded: new Set(),    // member names reminded this session
   missCount: 0,
@@ -578,7 +658,8 @@ function init() {
   renderLangGrid();
   $('langChip').onclick = () => act({ type: 'change_language' });
   $('mic').onclick = onMicTap;
-  $('smsBtn').onclick = toggleSmsList;
+  $('startBtn').onclick = startAssistant;
+  initSimulator();
   $('csvBtn').onclick = () => { stopListening(); act({ type: 'export' }); };
   $('testForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -621,28 +702,74 @@ function showLangScreen() {
   $('app').hidden = true;
   $('micbar').hidden = true;
   $('langChip').hidden = true;
+  $('startScreen').hidden = true;
+  $('livePill').hidden = true;
   $('langScreen').hidden = false;
   applyUi();
 }
 
-function chooseLanguage(code, greet) {
+function chooseLanguage(code) {
   app.lang = code;
   try { localStorage.setItem(STORE_KEY, code); } catch (e) {}
   document.documentElement.lang = code;
+  applyUi();
+  showMain();
+  if (app.started) say(L().say.started);
+  else showReply(L().say.welcome);
+}
+
+function showMain() {
   $('langScreen').hidden = true;
-  $('app').hidden = false;
-  $('micbar').hidden = false;
+  $('startScreen').hidden = app.started;
+  $('app').hidden = !app.started;
+  $('micbar').hidden = !app.started;
+  $('livePill').hidden = !app.started;
   $('langChip').hidden = false;
   $('langChip').textContent = '🌐 ' + L().name;
-  applyUi();
+}
 
+/* ---------- Start: the only tap needed before the assistant runs on its own ---------- */
+let audioCtx = null;
+function startAssistant() {
+  if (app.started) return;
+  app.started = true;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.resume();
+  } catch (e) { audioCtx = null; }
+  showMain();
   if (!SR) {
     showBanner(L().ui.noRecognition);
     $('mic').disabled = true;
     $('testMode').open = true;
   }
-  if (greet) say(L().say.welcome);
-  else showReply(L().say.welcome);
+  say(L().say.started);        // speaking inside the tap unlocks speech on mobile browsers
+  requestMicOnce();            // ask for the mic now, so later auto-listening needs no tap
+}
+
+async function requestMicOnce() {
+  if (!SR || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach(t => t.stop());
+  } catch (e) {
+    showBanner(L().ui.micBlocked);
+    $('testMode').open = true;
+  }
+}
+
+function chime() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime;
+  [880, 1320].forEach((f, i) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = t0 + i * 0.15;
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t); o.stop(t + 0.4);
+  });
 }
 
 function applyUi() {
@@ -691,7 +818,8 @@ function renderPayment() {
   $('payment').hidden = !p;
   if (!p) return;
   $('payBig').textContent = `₹${fmt(p.amount)} · ${p.name}`;
-  $('payRaw').textContent = SMS_INBOX[p.smsId];
+  $('payRaw').textContent = p.raw;
+  $('payLabel').textContent = L().ui.newPayment + (app.queue.length ? ' · ' + L().ui.waiting(app.queue.length) : '');
 }
 
 function renderChoices() {
@@ -824,41 +952,45 @@ function downloadCsv() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/* ---------- SMS ---------- */
-function toggleSmsList() {
-  const list = $('smsList');
-  if (!list.hidden) { list.hidden = true; $('smsBtn').textContent = L().ui.simulate; return; }
-  const { shown, hidden } = filterInbox(SMS_INBOX);
-  list.textContent = '';
-  shown.forEach(sms => {
-    const b = document.createElement('button');
-    b.className = 'sms';
-    b.textContent = sms.raw;
-    if (app.savedSms.has(sms.id)) {
-      b.disabled = true;
-      const tag = document.createElement('span');
-      tag.className = 'tag'; tag.textContent = '✓ ' + L().ui.savedTag;
-      b.appendChild(tag);
-    }
-    b.onclick = () => onSmsArrived(sms);
-    list.appendChild(b);
-  });
-  if (hidden) {
-    const p = document.createElement('p');
-    p.className = 'note'; p.textContent = L().ui.otpHidden(hidden);
-    list.appendChild(p);
-  }
-  list.hidden = false;
-  $('smsBtn').textContent = L().ui.hideSms;
+/* ---------- Incoming SMS: the single entry point ---------- */
+/**
+ * Every bank SMS enters here. Today the demo simulator calls it; later an Android app
+ * (reading SMS with permission) or a bank/UPI webhook can call it instead.
+ * Never shows OTPs, debits or anything that isn't a readable credit.
+ */
+function onIncomingSms(text) {
+  const c = classifySms(text);
+  if (c.kind !== 'credit') return c;
+  if (app.seenSms.has(text)) return { kind: 'ignored', reason: 'duplicate' };
+  app.seenSms.add(text);
+  const busy = !app.started || app.state !== 'idle' || app.speaking || listening || app.queue.length > 0;
+  app.queue.push({ raw: text, amount: c.amount, name: c.name });
+  renderPayment();
+  pump();
+  return { ...c, busy };
+}
+if (typeof window !== 'undefined') window.onIncomingSms = onIncomingSms;   // callable by a real SMS source
+
+/** Announce the next waiting credit, but only when Munim Ji is free (not talking, listening or mid-question). */
+let pumpTimer = null;
+function pump() {
+  clearTimeout(pumpTimer);
+  pumpTimer = setTimeout(() => {
+    if (!app.started || $('app').hidden || app.state !== 'idle' || app.speaking || listening || !app.queue.length) return;
+    announce(app.queue.shift());
+  }, 900);
 }
 
-function onSmsArrived(sms) {
-  $('smsList').hidden = true;
-  $('smsBtn').textContent = L().ui.simulate;
-  app.pending = { smsId: sms.id, amount: sms.amount, name: sms.name, cat: null, forWhom: null };
+function announce(sms) {
+  app.pending = { raw: sms.raw, amount: sms.amount, name: sms.name, cat: null, forWhom: null };
   app.missCount = 0;
   setState('await_category');
-  say(L().say.askCategory(sms.name, fmt(sms.amount)), { listen: true });
+  chime();
+  setTimeout(() => {
+    if (app.pending && app.pending.raw === sms.raw && app.state === 'await_category') {
+      say(L().say.announce(sms.name, fmt(sms.amount)), { listen: true });
+    }
+  }, 500);
 }
 
 /* ---------- Conversation ---------- */
@@ -899,6 +1031,8 @@ function act(intent) {
   const S = L().say;
   switch (intent.type) {
     case 'change_language':
+      // Keep an unanswered payment: it is asked again after the language is chosen.
+      if (app.pending) app.queue.unshift({ raw: app.pending.raw, amount: app.pending.amount, name: app.pending.name });
       setState('idle');
       showLangScreen();
       return;
@@ -1010,10 +1144,9 @@ function saveEntry() {
   const p = app.pending;
   const row = {
     id: Date.now(), date: new Date(), name: p.name, amount: p.amount,
-    cat: p.cat, forWhom: p.forWhom, smsId: p.smsId,
+    cat: p.cat, forWhom: p.forWhom, sms: p.raw,
   };
   app.ledger.push(row);
-  app.savedSms.add(p.smsId);
   const text = L().say.saved(fmt(p.amount), p.name, catText(p));
   setState('idle');
   renderLedger(row.id);
@@ -1041,10 +1174,13 @@ function say(text, opts = {}) {
   stopListening();                    // never keep an old mic session open while the app talks
   showReply(text, !!opts.ok);
   const token = ++speakToken;
+  app.speaking = true;
   const after = () => {
     if (token !== speakToken) return;   // a newer reply took over
+    app.speaking = false;
     setStatus(L().ui.tapToSpeak);
     if (opts.listen) startListening();
+    pump();                             // a payment may be waiting
   };
   if (!('speechSynthesis' in window)) { after(); return; }
 
@@ -1066,8 +1202,9 @@ function say(text, opts = {}) {
 
 /* ---------- Speech input ---------- */
 function onMicTap() {
-  if (listening) { stopListening(); return; }
+  if (listening) { stopListening(); pump(); return; }
   speakToken++;                       // cancel any pending auto-listen
+  app.speaking = false;
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   app.missCount = 0;
   startListening();
@@ -1112,7 +1249,8 @@ function startListening() {
       $('testMode').open = true;
     }
   };
-  r.onend = () => {
+  r.onend = () => { onRecEnd(); pump(); };
+  const onRecEnd = () => {
     if (rec !== r) return;            // an older, aborted session: ignore
     listening = false;
     $('mic').classList.remove('listening');
@@ -1127,6 +1265,64 @@ function startListening() {
   };
   try { r.start(); }
   catch (e) { listening = false; setStatus(L().ui.tapToSpeak); }
+}
+
+/* =====================================================================
+   BANK SIMULATOR: DEMO ONLY. Stands in for the phone's SMS inbox.
+   It only ever calls onIncomingSms(text), like a real SMS source would.
+   ===================================================================== */
+let simTimer = null;
+const SIM_REASONS = {
+  otp: 'ignored: OTP (never shown)',
+  debit: 'ignored: money going out',
+  not_credit: 'ignored: not a credit',
+  unrecognised: 'ignored: could not read the sender',
+  duplicate: 'ignored: already received',
+};
+
+function initSimulator() {
+  const box = $('simButtons');
+  SIM_SAMPLES.forEach(s => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = s.label;
+    b.onclick = () => simSend(s.text);
+    box.appendChild(b);
+  });
+  $('simRandom').onclick = () => simSend(randomCreditSms());
+  const restart = () => {
+    clearInterval(simTimer);
+    simTimer = $('simAuto').checked ? setInterval(simAutoSend, Number($('simEvery').value) * 1000) : null;
+  };
+  $('simAuto').onchange = restart;
+  $('simEvery').onchange = restart;
+}
+
+function simAutoSend() {
+  const noise = SIM_SAMPLES.filter(s => classifySms(s.text).kind !== 'credit');
+  simSend(Math.random() < 0.7 ? randomCreditSms() : noise[Math.floor(Math.random() * noise.length)].text);
+}
+
+function simSend(text) {
+  const r = onIncomingSms(text);
+  let outcome;
+  if (r.kind === 'credit') {
+    outcome = !app.started ? 'waiting: press Start Munim Ji'
+            : r.busy ? 'queued: Munim Ji will announce it next'
+            : 'Munim Ji is announcing it';
+  } else {
+    outcome = SIM_REASONS[r.reason] || 'ignored';
+  }
+  const li = document.createElement('li');
+  li.className = r.kind === 'credit' ? 'ok' : 'ign';
+  const o = document.createElement('div');
+  o.className = 'sim-out';
+  o.textContent = (r.kind === 'credit' ? '✓ ' : '✕ ') + outcome;
+  const t = document.createElement('div');
+  t.className = 'sim-sms';
+  t.textContent = text;
+  li.append(o, t);
+  $('simLog').prepend(li);
 }
 
 if (typeof document !== 'undefined') init();

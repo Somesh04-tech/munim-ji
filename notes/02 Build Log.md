@@ -76,3 +76,42 @@ The requirements come from the Build for Bharat Round 2 dashboard: a public repo
 - `tests/logic.test.js`: all checks pass, including 11 new ones covering remind intents, the yes/no/skip/stop states, the wa.me URL and the message text.
 - Headless Chrome trace of the full flow: 2 saves, then remind, yes, one card opened and 5 skipped. Result: "Done. 1 reminder opened, 5 skipped", with the panel showing Paid ×2, Reminded ×1, Pending ×5.
 - **Not yet verified:** opening WhatsApp on a real phone, which needs the WhatsApp app. The sample phone numbers (`9198000000xx`) are fake, so in the demo WhatsApp may say the number isn't on WhatsApp. The message is still filled in correctly.
+
+## Step 1b: Munim Ji activates by itself (2026-11-28)
+
+**Change of direction:** Munim Ji is an assistant that speaks first when money is credited. The owner no longer picks a message in a dashboard.
+
+**Built**
+- **Removed** "Simulate incoming SMS" and the SMS list from the owner's screen.
+- **Start screen:** after choosing a language, the owner sees one **▶ Start Munim Ji** button. The tap:
+  - creates the audio context for the chime;
+  - speaks "Munim Ji is on…", which unlocks speech on mobile browsers;
+  - asks for mic permission once (`getUserMedia`), so later auto-listening needs no tap.
+
+  The header then shows a blinking **● Watching for payments**.
+- **`onIncomingSms(text)`** is the single entry point, also exposed as `window.onIncomingSms`.
+  - It classifies the message with `classifySms()`: OTP (checked first), then debit (`debited`, `spent`, `withdrawn`, `paid to`, `purchase`), then not a credit, then unreadable.
+  - It drops duplicates by exact text, then queues the credit.
+  - `pump()` announces the next credit only when Munim Ji is started, the app screen is visible, the state is `idle`, and it isn't speaking or listening.
+  - `pump()` runs after every reply, after every mic session and on every new SMS.
+- **Announcement:** a two-note chime, then *"Sir, Ramesh Patil sent you 2,000 rupees. Is this chit fund, personal, or for someone else?"*, then listening. The payment card shows "· N more waiting".
+- **"Change language"** during a question puts the payment back at the front of the queue, so it's asked again in the new language.
+- **Bank simulator** (dark panel, dashed amber border, "DEMO ONLY · not part of Munim Ji"). It sits beside the app at ≥1100px and below it on phones.
+  - 9 sample messages: 5 credits in different bank formats, plus OTP, UPI debit, card spend and a loan advert that contains "credited".
+  - **Send a random credit:** 4 formats; 75% from members, 25% from other payers.
+  - **Auto-send** every 15, 30 or 60 s: 70% credits, 30% messages that must be ignored.
+  - A **What happened** log showing the outcome of each message, e.g. "ignored: OTP (never shown)" or "queued: Munim Ji will announce it next".
+- **Planned the AI step (step 7)** in [[01 Plan]]: the `POST /api/understand` server function, its JSON contracts, the rules fallback, the "key not set" behaviour and the Docker change.
+
+**Verified**
+- `tests/logic.test.js`: all checks pass.
+  - New checks: classification of all 9 samples; OTP wins even when the message also says "credited"; "not a credit"; 200 random simulator credits all parse.
+  - The earlier checks for intents, totals, reminders and CSV still pass.
+- Headless Chrome trace:
+  1. Start, then Ramesh's credit arrives and is **announced with no click**.
+  2. While that question is open, Priya's credit, an OTP, a debit and a duplicate of Ramesh arrive. The card shows "1 more waiting"; the OTP, debit and duplicate are ignored.
+  3. "chit fund", then "haan": the payment is saved.
+  4. **Priya is announced by herself.**
+  5. The owner's screen never contains "OTP".
+- Screenshots at desktop width (simulator beside the app) and phone width (start screen).
+- **Not yet verified:** real-phone behaviour of the auto-announcement and auto-listen with no tap after Start. Browsers can differ here.
