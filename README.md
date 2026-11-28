@@ -22,7 +22,7 @@ Then open **http://localhost:3000** in Chrome.
 
 Munim Ji speaks first. You never pick a message; it activates by itself when money is credited.
 
-1. Tap **English**, then **▶ Start Munim Ji**. That one tap lets the browser play sound and use the mic.
+1. Tap **English**, **हिन्दी** or **मराठी**, then **▶ Start Munim Ji**. That one tap lets the browser play sound and use the mic.
 2. In the **Bank simulator** panel (marked *DEMO ONLY*, beside or below the app), press **Credit · Ramesh Patil ₹2,000**. You can also tick **Auto-send** for messages on a timer.
 3. Munim Ji chimes and says, without any click: *"Sir, Ramesh Patil sent you 2,000 rupees. Is this chit fund, personal, or for someone else?"* Then it listens.
 4. Say **"chit fund"**, then **"haan"**. The row appears in the ledger with a green tick.
@@ -31,6 +31,12 @@ Munim Ji speaks first. You never pick a message; it activates by itself when mon
 7. Ask **"Who hasn't paid?"** and **"How much came in?"**
 8. Say **"Remind them"**, then **"yes"**. For each pending member, tap **Open WhatsApp** and the reminder is filled in, so you only tap Send.
 9. Say **"download"** to export the ledger as CSV.
+
+**In Hindi or Marathi**, answer the same way in your language:
+- **Hindi:** "चिट फंड", "हाँ", "सुनील को दे दो", "किसने नहीं दिया", "कितना आया", "याद दिलाओ"
+- **Marathi:** "भिशी", "हो", "सुनीलला दे", "कोणी भरले नाही", "किती आले", "आठवण पाठवा"
+
+English and romanized words ("haan", "total", "payment") are understood in every language, because owners mix them.
 
 These also work:
 - "send to Sunil"

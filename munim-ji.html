@@ -434,6 +434,248 @@ const LANG = {
       next: ['next', 'skip', 'later', 'agla', 'aage', 'pudhe'],
     },
   },
+
+  hi: {
+    name: 'हिन्दी',
+    speech: 'hi-IN',
+    ui: {
+      tagline: 'बोलिए, मैं लिख लूंगा।',
+      chooseLanguage: 'अपनी भाषा चुनें',
+      comingSoon: 'जल्द आ रहा है',
+      tapToSpeak: 'बोलने के लिए माइक दबाएं',
+      listening: 'सुन रहा हूं…',
+      speaking: 'बोल रहा हूं…',
+      heard: 'सुना',
+      typed: 'लिखा',
+      tapped: 'दबाया',
+      startLead: 'मुनीम जी बैंक के मैसेज पर नज़र रखते हैं और पैसा आते ही आपको बताते हैं।',
+      startButton: '▶ मुनीम जी शुरू करें',
+      startNote: 'एक बार दबाएं, ताकि फ़ोन आवाज़ और माइक चलाने दे।',
+      live: 'पेमेंट पर नज़र है',
+      waiting: n => `${n} और बाकी`,
+      newPayment: 'नया पेमेंट',
+      ledger: 'खाता',
+      colDate: 'तारीख', colName: 'नाम', colAmount: 'रकम', colCategory: 'प्रकार',
+      emptyLedger: 'अभी कोई पेमेंट नहीं लिखा गया।',
+      colForWhom: 'किसके लिए',
+      exportCsv: '⬇ CSV डाउनलोड',
+      members: 'इस महीने के सदस्य',
+      paid: 'दिया',
+      pendingTag: 'बाकी',
+      paidCount: (paid, total) => `${total} में से ${paid} ने दिया`,
+      reminded: 'याद दिलाया',
+      openWhatsApp: name => `WhatsApp खोलें · ${name}`,
+      skip: 'छोड़ें',
+      reminderOf: (i, n) => `रिमाइंडर ${i} / ${n}`,
+      testMode: 'टेस्ट मोड: बोलने के बजाय लिखें',
+      testPlaceholder: 'जैसे: चिट फंड / हाँ / किसने नहीं दिया',
+      send: 'भेजें',
+      yes: 'हाँ', no: 'नहीं',
+      noRecognition: 'यह ब्राउज़र सुन नहीं सकता। Chrome इस्तेमाल करें, या नीचे लिखें।',
+      micBlocked: 'माइक बंद है। ब्राउज़र सेटिंग में अनुमति दें, या नीचे लिखें।',
+      noMic: 'माइक नहीं मिला। माइक जांचें, या नीचे लिखें।',
+      netError: 'सुनने के लिए इंटरनेट चाहिए। कनेक्शन जांचें, या नीचे लिखें।',
+      noVoice: 'इस फ़ोन में हिंदी आवाज़ नहीं है, इसलिए मुनीम जी शब्द दिखाएंगे और घंटी बजाएंगे।',
+      retry: '🎤 फिर से बोलें',
+      changeLanguage: '🌐 भाषा बदलें',
+    },
+    cat: { chit: 'चिट फंड', personal: 'पर्सनल', other: 'किसी और का' },
+    say: {
+      welcome: 'नमस्ते, मैं मुनीम जी हूं। शुरू दबाइए, पैसा आते ही मैं बताऊंगा।',
+      started: 'मुनीम जी चालू है। पैसा आते ही बताऊंगा।',
+      announce: (name, amt) => `सर, ${name} ने आपको ${amt} रुपये भेजे हैं। यह चिट फंड है, पर्सनल है, या किसी और का?`,
+      reaskCategory: (name, amt) => `${name} से ${amt} रुपये। चिट फंड, पर्सनल, या किसी और का?`,
+      askWhom: 'यह पैसा किसके लिए है?',
+      catText: { chit: 'चिट फंड', personal: 'पर्सनल', other: who => (who ? `${who} के लिए` : 'किसी और के लिए') },
+      confirm: (amt, first, catText) => `${first} से ${amt} रुपये, ${catText}। लिख दूं?`,
+      saved: (amt, name, catText) => `लिख लिया। ${name} से ${amt} रुपये, ${catText}।`,
+      notSaved: 'ठीक है, नहीं लिखा।',
+      cancelled: 'ठीक है, रद्द किया। कुछ नहीं लिखा।',
+      nothingToCancel: 'ठीक है।',
+      yesOrNo: 'कृपया हाँ या नहीं बोलें।',
+      pending: (count, names) => count === 1
+        ? `इस महीने 1 व्यक्ति ने पैसे नहीं दिए: ${names}।`
+        : `इस महीने ${count} लोगों ने पैसे नहीं दिए: ${names}।`,
+      allPaid: 'इस महीने सबने पैसे दे दिए हैं।',
+      totals: (total, parts) => `इस महीने ${total} रुपये आए। ${parts}।`,
+      noTotals: 'इस महीने अभी कोई पेमेंट नहीं आया।',
+      help: 'मैं पेमेंट, किसने नहीं दिया, रिमाइंडर और कुल रकम में मदद कर सकता हूं।',
+      notHeard: 'मुझे सुनाई नहीं दिया, कृपया फिर से बोलें।',
+      stillNotHeard: 'अब भी सुनाई नहीं दिया। जब तैयार हों, माइक या कोई बटन दबाएं।',
+      chooseLanguage: 'कृपया अपनी भाषा चुनें।',
+      exported: n => `खाता डाउनलोड हो गया, ${n} एंट्री।`,
+      nothingToExport: 'खाता अभी खाली है, डाउनलोड करने को कुछ नहीं।',
+      remindConfirm: (n, names) => n === 1 ? `1 व्यक्ति को रिमाइंडर भेजूं, ${names}?` : `${n} लोगों को रिमाइंडर भेजूं: ${names}?`,
+      remindNone: 'इस महीने सबने पैसे दे दिए हैं। रिमाइंडर की ज़रूरत नहीं।',
+      remindStep: (i, n, name) => `रिमाइंडर ${i} / ${n}: ${name}। हरा बटन दबाकर WhatsApp खोलें, फिर भेजें दबाएं।`,
+      remindDone: (opened, skipped) => `हो गया। ${opened} रिमाइंडर खोले` + (skipped ? `, ${skipped} छोड़े।` : '।'),
+      remindCancelled: 'ठीक है, कोई रिमाइंडर नहीं भेजा।',
+      remindStopped: 'ठीक है, रिमाइंडर रोक दिए।',
+      tapToOpen: 'WhatsApp खोलने के लिए हरा बटन दबाएं।',
+      finishFirst: 'पहले यह पूरा कर लेते हैं।',
+      didYouMean: name => `क्या आपका मतलब ${name} है?`,
+      notAMember: name => `सदस्यों में ${name} नहीं मिले।`,
+      memberPaid: (name, amt) => `हाँ, ${name} ने इस महीने ${amt} रुपये दे दिए हैं।`,
+      memberNotPaid: name => `नहीं, ${name} ने इस महीने पैसे नहीं दिए।`,
+      amountMismatch: (said, sms) => `आपने ${said} बोला, लेकिन बैंक मैसेज में ${sms} रुपये हैं। मैं ${sms} लिखूंगा।`,
+    },
+    reminder: (first, amt) => `नमस्कार ${first} जी, इस महीने की चिट की रकम रु. ${amt} बाकी है। सुविधा अनुसार भर दीजिए। धन्यवाद।`,
+    list: items => items.length <= 1 ? items.join('') : items.slice(0, -1).join(', ') + ' और ' + items[items.length - 1],
+    yes: ['हाँ', 'हां', 'हा', 'जी', 'जी हाँ', 'हाँ जी', 'ठीक', 'ठीक है', 'सही', 'सही है', 'बिल्कुल', 'हो', 'ओके', 'यस', 'लिख दो', 'लिखो'],
+    no: ['नहीं', 'नही', 'मत', 'गलत', 'नो', 'मत लिखो'],
+    categories: {
+      chit: ['चिट', 'चिट फंड', 'चिटफंड', 'चिट फ़ंड', 'बीसी', 'कमेटी', 'कमिटी', 'भिशी', 'किटी'],
+      personal: ['पर्सनल', 'अपना', 'अपने', 'मेरा', 'मेरे', 'खुद', 'खुद का', 'निजी', 'घर का', 'घर के'],
+      other: ['किसी और', 'किसी और का', 'किसी और के लिए', 'दूसरे', 'दूसरे का', 'दूसरा', 'और किसी', 'को', 'के लिए', 'भेजो', 'भेज दो', 'दे दो'],
+    },
+    // Hindi puts the name before the particle: "सुनील को दे दो", "सुनील के लिए".
+    whomPatterns: [
+      /^(?:ये |यह )?(?:पैसा |पैसे )?(.+?) (?:को|के लिए|केलिए)(?:\s|$)/,
+    ],
+    numbers: {
+      units: { 'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पांच': 5, 'पाँच': 5, 'छह': 6, 'छः': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10,
+               'ग्यारह': 11, 'बारह': 12, 'पंद्रह': 15, 'बीस': 20, 'पच्चीस': 25, 'तीस': 30, 'चालीस': 40, 'पचास': 50,
+               'साठ': 60, 'सत्तर': 70, 'अस्सी': 80, 'नब्बे': 90, 'डेढ़': 1.5, 'ढाई': 2.5 },
+      tens: {},
+      scales: { 'सौ': 100, 'हजार': 1000, 'हज़ार': 1000, 'लाख': 100000 },
+      joiners: [],
+    },
+    // "क्या वेंकटेश ने पैसे दिए?"
+    memberStatus: /^(?:क्या )?(.+?) ने (?:पैसे |पैसा )?(?:दिए|दिया|दे दिए|दे दिया|भरा|भरे|भर दिए|जमा किए|जमा किया)/,
+    notAPerson: ['किस', 'किसी', 'सब', 'सभी', 'कौन'],
+    notAName: ['किसी', 'और', 'किसी और', 'दूसरे', 'दूसरा', 'उसे', 'उसको', 'इसे', 'ये', 'यह', 'पैसा', 'पैसे', 'प्लीज', 'जी'],
+    commands: {
+      changeLanguage: ['भाषा बदलो', 'भाषा बदलें', 'भाषा', 'दूसरी भाषा'],
+      cancel: ['रद्द', 'रद्द करो', 'रहने दो', 'छोड़ो', 'छोड़ दो', 'बंद करो', 'रुको'],
+      pending: ['किसने नहीं दिया', 'किसने नहीं दिए', 'किसने पैसे नहीं दिए', 'किसने नहीं भरा', 'नहीं दिया', 'नहीं दिए', 'किसका बाकी', 'बाकी', 'पेंडिंग', 'सबने दिए', 'सबने पैसे दिए'],
+      totals: ['कितना आया', 'कितने आए', 'कितना पैसा', 'कितने पैसे', 'टोटल', 'कुल', 'कितना हुआ', 'हिसाब'],
+      export: ['डाउनलोड', 'एक्सपोर्ट', 'शीट', 'एक्सेल'],
+      remind: ['याद दिलाओ', 'याद दिला दो', 'रिमाइंडर', 'रिमाइंड', 'व्हाट्सएप', 'मैसेज भेजो', 'मैसेज करो'],
+      next: ['अगला', 'आगे', 'स्किप', 'बाद में'],
+    },
+  },
+
+  mr: {
+    name: 'मराठी',
+    speech: 'mr-IN',
+    ui: {
+      tagline: 'बोला, मी लिहून घेतो.',
+      chooseLanguage: 'तुमची भाषा निवडा',
+      comingSoon: 'लवकरच',
+      tapToSpeak: 'बोलण्यासाठी माइक दाबा',
+      listening: 'ऐकतोय…',
+      speaking: 'बोलतोय…',
+      heard: 'ऐकले',
+      typed: 'लिहिले',
+      tapped: 'दाबले',
+      startLead: 'मुनीम जी बँकेचे मेसेज पाहतात आणि पैसे आले की लगेच तुम्हाला सांगतात.',
+      startButton: '▶ मुनीम जी सुरू करा',
+      startNote: 'एकदा दाबा, म्हणजे फोन आवाज आणि माइक वापरू देईल.',
+      live: 'पेमेंटवर लक्ष आहे',
+      waiting: n => `अजून ${n} बाकी`,
+      newPayment: 'नवीन पेमेंट',
+      ledger: 'खाते',
+      colDate: 'तारीख', colName: 'नाव', colAmount: 'रक्कम', colCategory: 'प्रकार',
+      emptyLedger: 'अजून कोणतेही पेमेंट लिहिलेले नाही.',
+      colForWhom: 'कोणासाठी',
+      exportCsv: '⬇ CSV डाउनलोड',
+      members: 'या महिन्याचे सभासद',
+      paid: 'भरले',
+      pendingTag: 'बाकी',
+      paidCount: (paid, total) => `${total} पैकी ${paid} जणांनी भरले`,
+      reminded: 'आठवण दिली',
+      openWhatsApp: name => `WhatsApp उघडा · ${name}`,
+      skip: 'वगळा',
+      reminderOf: (i, n) => `आठवण ${i} / ${n}`,
+      testMode: 'टेस्ट मोड: बोलण्याऐवजी लिहा',
+      testPlaceholder: 'उदा. भिशी / हो / कोणी भरले नाही',
+      send: 'पाठवा',
+      yes: 'हो', no: 'नाही',
+      noRecognition: 'हा ब्राउझर ऐकू शकत नाही. Chrome वापरा, किंवा खाली लिहा.',
+      micBlocked: 'माइक बंद आहे. ब्राउझर सेटिंगमध्ये परवानगी द्या, किंवा खाली लिहा.',
+      noMic: 'माइक सापडला नाही. माइक तपासा, किंवा खाली लिहा.',
+      netError: 'ऐकण्यासाठी इंटरनेट लागते. कनेक्शन तपासा, किंवा खाली लिहा.',
+      noVoice: 'या फोनमध्ये मराठी आवाज नाही, म्हणून मुनीम जी शब्द दाखवतील आणि घंटी वाजवतील.',
+      retry: '🎤 पुन्हा बोला',
+      changeLanguage: '🌐 भाषा बदला',
+    },
+    cat: { chit: 'भिशी', personal: 'वैयक्तिक', other: 'दुसऱ्यासाठी' },
+    say: {
+      welcome: 'नमस्कार, मी मुनीम जी. सुरू करा दाबा, पैसे आले की मी सांगेन.',
+      started: 'मुनीम जी चालू आहे. पैसे आले की सांगतो.',
+      announce: (name, amt) => `साहेब, ${name} यांनी तुम्हाला ${amt} रुपये पाठवले आहेत. हे भिशीचे आहेत, वैयक्तिक आहेत, की दुसऱ्या कोणासाठी?`,
+      reaskCategory: (name, amt) => `${name} यांच्याकडून ${amt} रुपये. भिशी, वैयक्तिक, की दुसऱ्या कोणासाठी?`,
+      askWhom: 'हे पैसे कोणासाठी आहेत?',
+      catText: { chit: 'भिशी', personal: 'वैयक्तिक', other: who => (who ? `${who} साठी` : 'दुसऱ्यासाठी') },
+      confirm: (amt, first, catText) => `${first} कडून ${amt} रुपये, ${catText}. लिहू का?`,
+      saved: (amt, name, catText) => `लिहिले. ${name} कडून ${amt} रुपये, ${catText}.`,
+      notSaved: 'ठीक आहे, लिहिले नाही.',
+      cancelled: 'ठीक आहे, रद्द केले. काहीही लिहिले नाही.',
+      nothingToCancel: 'ठीक आहे.',
+      yesOrNo: 'कृपया हो किंवा नाही म्हणा.',
+      pending: (count, names) => count === 1
+        ? `या महिन्यात 1 जणाने पैसे भरले नाहीत: ${names}.`
+        : `या महिन्यात ${count} जणांनी पैसे भरले नाहीत: ${names}.`,
+      allPaid: 'या महिन्यात सगळ्यांनी पैसे भरले आहेत.',
+      totals: (total, parts) => `या महिन्यात ${total} रुपये आले. ${parts}.`,
+      noTotals: 'या महिन्यात अजून कोणतेही पेमेंट आले नाही.',
+      help: 'मी पेमेंट, कोणी भरले नाही, आठवण आणि एकूण रक्कम यात मदत करू शकतो.',
+      notHeard: 'मला ऐकू आले नाही, कृपया पुन्हा बोला.',
+      stillNotHeard: 'अजूनही ऐकू आले नाही. तयार असाल तेव्हा माइक किंवा एखादे बटण दाबा.',
+      chooseLanguage: 'कृपया तुमची भाषा निवडा.',
+      exported: n => `खाते डाउनलोड झाले, ${n} नोंदी.`,
+      nothingToExport: 'खाते अजून रिकामे आहे, डाउनलोड करायला काही नाही.',
+      remindConfirm: (n, names) => n === 1 ? `1 जणाला आठवण पाठवू, ${names}?` : `${n} जणांना आठवण पाठवू: ${names}?`,
+      remindNone: 'या महिन्यात सगळ्यांनी भरले आहे. आठवणीची गरज नाही.',
+      remindStep: (i, n, name) => `आठवण ${i} / ${n}: ${name}. हिरवे बटण दाबून WhatsApp उघडा, मग पाठवा दाबा.`,
+      remindDone: (opened, skipped) => `झाले. ${opened} आठवणी उघडल्या` + (skipped ? `, ${skipped} वगळल्या.` : '.'),
+      remindCancelled: 'ठीक आहे, आठवण पाठवली नाही.',
+      remindStopped: 'ठीक आहे, आठवणी थांबवल्या.',
+      tapToOpen: 'WhatsApp उघडण्यासाठी हिरवे बटण दाबा.',
+      finishFirst: 'आधी हे पूर्ण करूया.',
+      didYouMean: name => `तुम्हाला ${name} म्हणायचे आहे का?`,
+      notAMember: name => `सभासदांमध्ये ${name} सापडले नाहीत.`,
+      memberPaid: (name, amt) => `हो, ${name} यांनी या महिन्यात ${amt} रुपये भरले आहेत.`,
+      memberNotPaid: name => `नाही, ${name} यांनी या महिन्यात पैसे भरलेले नाहीत.`,
+      amountMismatch: (said, sms) => `तुम्ही ${said} म्हणालात, पण बँक मेसेजमध्ये ${sms} रुपये आहेत. मी ${sms} लिहितो.`,
+    },
+    reminder: (first, amt) => `नमस्कार ${first}, या महिन्याची भिशीची रक्कम रु. ${amt} बाकी आहे. सोयीनुसार भरावी. धन्यवाद.`,
+    list: items => items.length <= 1 ? items.join('') : items.slice(0, -1).join(', ') + ' आणि ' + items[items.length - 1],
+    yes: ['हो', 'होय', 'हा', 'हां', 'बरोबर', 'ठीक', 'ठीक आहे', 'चालेल', 'ओके', 'यस', 'लिहा', 'लिहून घ्या'],
+    no: ['नाही', 'नको', 'चूक', 'चुकीचे', 'नो', 'लिहू नका'],
+    categories: {
+      chit: ['भिशी', 'भीशी', 'बिशी', 'भिशीचे', 'भिशीचा', 'भिशीची', 'भिशीचं', 'भिशीसाठी', 'भिशीत', 'चिट', 'चिट फंड', 'चिटफंड', 'चिटचे', 'चिटसाठी', 'कमिटी'],
+      personal: ['वैयक्तिक', 'पर्सनल', 'माझा', 'माझे', 'माझी', 'मला', 'माझ्यासाठी', 'स्वतःचा', 'स्वतः', 'घरचा', 'घरचे'],
+      other: ['दुसऱ्या', 'दुसऱ्याला', 'दुसऱ्यासाठी', 'दुसऱ्या कोणासाठी', 'कोणासाठी', 'दुसऱ्याचे', 'साठी', 'पाठव', 'पाठवा', 'दे', 'द्या'],
+    },
+    // Marathi attaches the particle to the name: "सुनीलला दे", "सुनीलसाठी".
+    otherPattern: /\S(?:ला|साठी)(?:\s|$)/,
+    whomPatterns: [
+      /^(?:हे |हे पैसे |पैसे )?(.+?)(?: ला| साठी|ला|साठी)(?:\s|$)/,
+    ],
+    numbers: {
+      units: { 'एक': 1, 'दोन': 2, 'तीन': 3, 'चार': 4, 'पाच': 5, 'सहा': 6, 'सात': 7, 'आठ': 8, 'नऊ': 9, 'दहा': 10,
+               'अकरा': 11, 'बारा': 12, 'पंधरा': 15, 'वीस': 20, 'पंचवीस': 25, 'तीस': 30, 'चाळीस': 40, 'पन्नास': 50,
+               'साठ': 60, 'सत्तर': 70, 'ऐंशी': 80, 'नव्वद': 90, 'दीड': 1.5, 'अडीच': 2.5,
+               'दोनशे': 200, 'तीनशे': 300, 'चारशे': 400, 'पाचशे': 500, 'सहाशे': 600, 'सातशे': 700, 'आठशे': 800, 'नऊशे': 900 },
+      tens: {},
+      scales: { 'शंभर': 100, 'हजार': 1000, 'लाख': 100000 },
+      joiners: [],
+    },
+    // "वेंकटेशने पैसे भरले का?"
+    memberStatus: /^(?:काय )?(.+?)(?: ने|ने| नी|नी| चे|चे)\s+(?:पैसे\s+)?(?:दिले|भरले|आले|जमा केले)/,
+    notAPerson: ['सगळ्यां', 'सगळे', 'सर्व', 'सर्वां', 'कोण', 'कोणी'],
+    notAName: ['दुसऱ्या', 'दुसरा', 'कोणा', 'कोणी', 'त्याला', 'तिला', 'त्यांना', 'हे', 'पैसे', 'प्लीज'],
+    commands: {
+      changeLanguage: ['भाषा बदला', 'भाषा बदल', 'भाषा', 'दुसरी भाषा'],
+      cancel: ['रद्द', 'रद्द करा', 'राहू दे', 'राहूदे', 'सोडून दे', 'सोडा', 'थांबा', 'थांब'],
+      pending: ['कोणी भरले नाही', 'कोणी भरले नाहीत', 'कोणी दिले नाही', 'कोणी दिले नाहीत', 'भरले नाही', 'भरले नाहीत', 'दिले नाही', 'कोणाचे बाकी', 'बाकी', 'पेंडिंग', 'राहिले', 'सगळ्यांनी भरले'],
+      totals: ['किती आले', 'किती पैसे आले', 'किती जमा', 'एकूण', 'टोटल', 'हिशोब'],
+      export: ['डाउनलोड', 'एक्सपोर्ट', 'शीट', 'एक्सेल'],
+      remind: ['आठवण', 'आठवण द्या', 'आठवण पाठवा', 'रिमाइंडर', 'व्हॉट्सअॅप', 'मेसेज पाठवा'],
+      next: ['पुढे', 'पुढचा', 'वगळा', 'स्किप', 'नंतर'],
+    },
+  },
 };
 
 // Language buttons on the first screen. Only languages present in LANG are enabled.
@@ -530,7 +772,10 @@ function parseSms(raw) {
 }
 
 function normalize(s) {
-  return String(s).toLowerCase()
+  return String(s).normalize('NFD').normalize('NFC').toLowerCase()
+    .replace(/[०-९]/g, d => String('०१२३४५६७८९'.indexOf(d)))   // Devanagari digits
+    .replace(/\u093C/g, '')                                      // nukta: हज़ार = हजार
+    .replace(/\u0901/g, '\u0902')                                // chandrabindu → anusvara: हाँ = हां
     .replace(/[’'`]/g, '')
     .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
@@ -543,6 +788,7 @@ function detectCategory(n, Lx) {
   for (const cat of ['chit', 'personal', 'other']) {
     if (matchAny(n, Lx.categories[cat])) return cat;
   }
+  if (Lx.otherPattern && Lx.otherPattern.test(n)) return 'other';
   return null;
 }
 
@@ -582,7 +828,8 @@ function parseSpokenAmount(text, Lx) {
     if (k) { total += parseInt(k[1], 10) * 1000; found = true; continue; }
     if (t in N.units) { cur += N.units[t]; found = true; continue; }
     if (t in N.tens) { cur += N.tens[t]; found = true; continue; }
-    if (t in N.scales && found) {
+    if (t in N.scales) {
+      found = true;
       const sc = N.scales[t];
       if (cur === 0) cur = 1;
       if (sc >= 1000) { total += cur * sc; cur = 0; } else cur *= sc;
@@ -591,7 +838,7 @@ function parseSpokenAmount(text, Lx) {
     if (found && N.joiners.includes(t)) continue;
     if (found) break;               // the first number phrase only
   }
-  const v = total + cur;
+  const v = Math.round(total + cur);
   return found && v >= 10 ? v : null;   // ignore tiny numbers ("option 2")
 }
 
@@ -617,23 +864,55 @@ function soundKey(s) {
     .replace(/[aeiouy]+/g, 'a').replace(/h/g, '').replace(/(.)\1+/g, '$1');
 }
 
+/** Rough Devanagari → Latin, enough to match spoken names (वेंकटेश → venkatesh) to SMS names. */
+const DEVA = {
+  vowels: { 'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'ee', 'उ': 'u', 'ऊ': 'oo', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऋ': 'ri' },
+  matras: { 'ा': 'aa', 'ि': 'i', 'ी': 'ee', 'ु': 'u', 'ू': 'oo', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ृ': 'ri', 'ॅ': 'e', 'ॉ': 'o' },
+  cons: { 'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n',
+          'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+          'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'ळ': 'l', 'व': 'v',
+          'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h' },
+  signs: { 'ं': 'n', 'ः': 'h' },
+};
+function devaToLatin(s) {
+  const ch = [...normalize(s)];
+  let out = '';
+  for (let i = 0; i < ch.length; i++) {
+    const c = ch[i];
+    if (DEVA.cons[c]) {
+      out += DEVA.cons[c];
+      const nx = ch[i + 1];
+      if (nx === '्') i++;                                   // no vowel
+      else if (DEVA.matras[nx]) { out += DEVA.matras[nx]; i++; }
+      else out += 'a';                                      // inherent vowel
+    } else if (DEVA.vowels[c]) out += DEVA.vowels[c];
+    else if (DEVA.signs[c]) out += DEVA.signs[c];
+    else out += c;
+  }
+  return out.replace(/a(?=\s|$)/g, '');                    // drop the silent final 'a': रमेश → ramesh
+}
+const hasDevanagari = s => /[\u0900-\u097F]/.test(s);
+
 /**
  * Best member for a spoken name. exact = same full or first name (use it directly);
  * otherwise a close match that must be confirmed ("Did you mean …?"). Null if nothing is close.
  */
 function matchMember(said, members) {
-  const n = normalize(said);
+  const deva = hasDevanagari(said);
+  const n = deva ? devaToLatin(said) : normalize(said);
   if (!n) return null;
   let best = null;
   for (const m of members) {
     const full = normalize(m.name), first = full.split(' ')[0];
     if (n === full || n === first) return { member: m, score: 1, exact: true };
+    // Same name in another script (वेंकटेश / लक्ष्मी): sounds identical, so no need to ask.
+    if (deva && (soundKey(n) === soundKey(full) || soundKey(n) === soundKey(first))) return { member: m, score: 1, exact: true };
     const score = Math.max(
       similarity(n, full), similarity(n, first),
       similarity(soundKey(n), soundKey(full)), similarity(soundKey(n), soundKey(first)));
     if (!best || score > best.score) best = { member: m, score, exact: false };
   }
-  return best && best.score >= 0.6 ? best : null;
+  return best && best.score >= 0.75 ? best : null;   // 0.75: Vyankatesh≈Venkatesh, but Sunil≠Sunita
 }
 
 /** Turn an utterance into an intent, given the current conversation state. */
@@ -656,7 +935,7 @@ function interpretCore(text, st, Lx) {
   if (matchAny(n, c.changeLanguage)) return { type: 'change_language' };
   if (matchAny(n, c.cancel)) return { type: 'cancel' };
   if (matchAny(n, c.remind)) return { type: 'remind' };   // before 'pending': "remind the pending ones"
-  const ms = n.match(Lx.memberStatus);                     // "has Venkatesh paid?" (before 'pending')
+  const ms = [].concat(Lx.memberStatus).map(re => n.match(re)).find(Boolean);   // "has Venkatesh paid?" (before 'pending')
   if (ms) {
     const who = ms[1].replace(/\s+(not|already|yet)$/, '').trim();
     if (who && !Lx.notAPerson.some(w => who === w || who.startsWith(w + ' '))) return { type: 'member_status', name: who };
@@ -685,13 +964,45 @@ function interpretCore(text, st, Lx) {
     const yn = detectYesNo(n, Lx);
     // "No, personal" corrects the category instead of only saying no.
     if (yn === 'no') {
-      const cat = detectCategory(n.replace(/\b(no|not|nahi|nahin|illa|kadhu)\b/g, ' ').trim(), Lx);
+      const cat = detectCategory(n.split(' ').filter(w => !Lx.no.includes(w)).join(' '), Lx);
       if (cat) return { type: 'category', cat, forWhom: cat === 'other' ? extractWhom(n, Lx) : null };
     }
     if (yn) return { type: yn };
   }
   return { type: 'unclear' };
 }
+
+/**
+ * Make each language table ready for matching: normalize every word list, and add the English
+ * (and romanized) words to Hindi/Marathi, because owners mix them ("payment", "haan", "total").
+ */
+function prepareLang(Lx, en) {
+  const norm = list => [...new Set(list.map(normalize).filter(Boolean))];
+  const mix = (own, eng) => norm(Lx === en ? own : [...own, ...eng]);
+  const normKeys = (obj, eng) => {
+    const out = {};
+    Object.entries(obj).forEach(([k, v]) => { out[normalize(k)] = v; });
+    return Lx === en ? out : { ...eng, ...out };
+  };
+  Lx.yes = mix(Lx.yes, en.yes);
+  Lx.no = mix(Lx.no, en.no);
+  Lx.notAName = mix(Lx.notAName, en.notAName);
+  Lx.notAPerson = mix(Lx.notAPerson, en.notAPerson);
+  ['chit', 'personal', 'other'].forEach(k => { Lx.categories[k] = mix(Lx.categories[k], en.categories[k]); });
+  Object.keys(en.commands).forEach(k => { Lx.commands[k] = mix(Lx.commands[k] || [], en.commands[k]); });
+  if (Lx !== en) {
+    Lx.whomPatterns = [...Lx.whomPatterns, ...en.whomPatterns];
+    Lx.memberStatus = [].concat(Lx.memberStatus, en.memberStatus);
+  }
+  Lx.numbers = {
+    units: normKeys(Lx.numbers.units, en.numbers.units),
+    tens: normKeys(Lx.numbers.tens, en.numbers.tens),
+    scales: normKeys(Lx.numbers.scales, en.numbers.scales),
+    joiners: mix(Lx.numbers.joiners, en.numbers.joiners),
+  };
+}
+prepareLang(LANG.en, LANG.en);
+Object.keys(LANG).filter(k => k !== 'en').forEach(k => prepareLang(LANG[k], LANG.en));
 
 const sameMonth = (d, now) => d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
 const nameKey = s => normalize(s).replace(/\s/g, '');
@@ -1027,7 +1338,7 @@ function renderLedger(newId = null) {
     const tr = document.createElement('tr');
     if (r.id === newId) tr.className = 'new';
     const cells = [
-      r.date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+      r.date.toLocaleDateString(L().speech, { day: 'numeric', month: 'short' }),
       r.name,
       '₹' + fmt(r.amount),
       catLabel(r),

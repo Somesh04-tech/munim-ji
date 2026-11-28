@@ -3,8 +3,8 @@ const fs=require('fs'),vm=require('vm');
 const html=fs.readFileSync(require('path').join(__dirname,'..','munim-ji.html'),'utf8');
 const js=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const ctx={console};vm.createContext(ctx);
-vm.runInContext(js+';globalThis.T={parseSpokenAmount,matchMember,waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES};',ctx);
-const {parseSpokenAmount,matchMember,waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES}=ctx.T;
+vm.runInContext(js+';globalThis.T={devaToLatin,parseSpokenAmount,matchMember,waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES};',ctx);
+const {devaToLatin,parseSpokenAmount,matchMember,waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES}=ctx.T;
 let fail=0;const eq=(a,b,m)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok){fail++;console.log('FAIL',m,'\n got',JSON.stringify(a),'\n want',JSON.stringify(b));}};
 // SMS classification: credits are read, everything else is ignored
 const cls=SIM_SAMPLES.map(x=>{const c=classifySms(x.text);return c.kind==='credit'?[c.name,c.amount]:c.reason;});
@@ -64,6 +64,7 @@ const M=t=>{const m=matchMember(t,MEMBERS);return m?[m.member.name,m.exact]:null
 eq([M('Venkatesh'),M('venkatesh reddy'),M('vyankatesh'),M('laxmi'),M('venkatesh redy'),M('mohamad ansari'),M('Anil'),M('xyz')],
    [['Venkatesh Reddy',true],['Venkatesh Reddy',true],['Venkatesh Reddy',false],['Lakshmi Iyer',false],['Venkatesh Reddy',false],['Mohammed Ansari',false],null,null],'fuzzy names');
 // Step 4: "has X paid?"
+eq([M('sunil'),M('rakesh')],[null,['Ramesh Patil',false]],'Sunil is not Sunita; Rakesh may be Ramesh');
 eq(I('has venkatesh paid','idle'),{type:'member_status',name:'venkatesh'},'has X paid');
 eq(I('did laxmi pay this month','await_category'),{type:'member_status',name:'laxmi'},'did X pay (global)');
 eq(I('has venkatesh not paid','idle'),{type:'member_status',name:'venkatesh'},'has X not paid');
@@ -71,5 +72,43 @@ eq(I('who has not paid','idle').type,'pending','who has not paid stays pending')
 eq(I('has everyone paid','idle').type,'pending','has everyone paid -> pending list');
 eq(I('haan','await_name_confirm').type,'yes','name confirm yes');
 eq(I('illa','await_name_confirm').type,'no','name confirm no');
+// Step 5: every language has every key the English table has, with the same type
+const missing=[];
+const walk=(a,b,path)=>{for(const k of Object.keys(a)){const p=path+'.'+k;if(!(k in b)){missing.push(p);continue;}
+  if(typeof a[k]!==typeof b[k]&&!(a[k] instanceof RegExp)) missing.push(p+' (type)');
+  else if(a[k]&&typeof a[k]==='object'&&!Array.isArray(a[k])&&!(a[k] instanceof RegExp)&&!['units','tens','scales'].includes(k)) walk(a[k],b[k],p);}};
+['hi','mr'].forEach(c=>walk(en,LANG[c],c));
+eq(missing,[],'language key parity');
+// Step 5: Hindi
+const hi=LANG.hi, H=(t,s)=>JSON.parse(JSON.stringify(interpret(t,s,hi)));
+eq(H('चिट फंड','await_category').cat,'chit','hi chit');
+eq(H('पर्सनल है','await_category').cat,'personal','hi personal');
+eq(H('सुनील को दे दो','await_category'),{type:'category',cat:'other',forWhom:'सुनील'},'hi send to Sunil');
+eq(H('किसी और के लिए','await_category'),{type:'category',cat:'other',forWhom:null},'hi someone else');
+eq(['हाँ','हां जी','ठीक है','haan'].map(x=>H(x,'await_confirm').type),['yes','yes','yes','yes'],'hi yes');
+eq(['नहीं','गलत','nahi'].map(x=>H(x,'await_confirm').type),['no','no','no'],'hi no');
+eq(H('नहीं, पर्सनल','await_confirm').cat,'personal','hi correction');
+eq(['किसने नहीं दिया','कितना आया','याद दिलाओ','भाषा बदलो','रहने दो','डाउनलोड करो','who hasnt paid'].map(x=>H(x,'idle').type),
+   ['pending','totals','remind','change_language','cancel','export','pending'],'hi commands');
+eq(H('क्या वेंकटेश ने पैसे दिए','idle'),{type:'member_status',name:'वेंकटेश'},'hi has X paid');
+eq(H('चिट फंड डेढ़ हज़ार','await_category').amount,1500,'hi amount with category');
+eq(['दो हजार','डेढ़ हज़ार','ढाई हजार','पांच सौ','पाँच सौ','२०००','हजार रुपये'].map(x=>parseSpokenAmount(x,hi)),[2000,1500,2500,500,500,2000,1000],'hi amounts');
+eq(parseSpokenAmount('सुनील को दे दो',hi),null,'hi "do" (give) is not an amount');
+// Step 5: Marathi
+const mr=LANG.mr, R=(t,s)=>JSON.parse(JSON.stringify(interpret(t,s,mr)));
+eq(['भिशी','भिशीचे आहेत','वैयक्तिक','माझे आहेत'].map(x=>R(x,'await_category').cat),['chit','chit','personal','personal'],'mr categories');
+eq(R('सुनीलला दे','await_category'),{type:'category',cat:'other',forWhom:'सुनील'},'mr send to Sunil');
+eq(R('सुनीलसाठी','await_category'),{type:'category',cat:'other',forWhom:'सुनील'},'mr for Sunil');
+eq(R('दुसऱ्यासाठी','await_category'),{type:'category',cat:'other',forWhom:null},'mr someone else');
+eq(['हो','होय','बरोबर','ho'].map(x=>R(x,'await_confirm').type),['yes','yes','yes','yes'],'mr yes');
+eq(['नाही','नको','kadhu'].map(x=>R(x,'await_confirm').type),['no','no','no'],'mr no');
+eq(['कोणी भरले नाही','किती आले','आठवण पाठवा','भाषा बदला','राहू दे'].map(x=>R(x,'idle').type),['pending','totals','remind','change_language','cancel'],'mr commands');
+eq(R('वेंकटेशने पैसे भरले का','idle'),{type:'member_status',name:'वेंकटेश'},'mr has X paid');
+eq(R('सगळ्यांनी भरले का','idle').type,'pending','mr has everyone paid');
+eq(['दोन हजार','दीड हजार','अडीच हजार','पाचशे','शंभर'].map(x=>parseSpokenAmount(x,mr)),[2000,1500,2500,500,100],'mr amounts');
+// Step 5: names spoken in Devanagari match SMS names
+eq([devaToLatin('रमेश'),devaToLatin('वेंकटेश'),devaToLatin('सुनीता')],['ramesh','venkatesh','suneeta'],'transliteration');
+eq([M('वेंकटेश'),M('लक्ष्मी'),M('रमेश पाटील'),M('व्यंकटेश'),M('सुनील')],
+   [['Venkatesh Reddy',true],['Lakshmi Iyer',true],['Ramesh Patil',true],['Venkatesh Reddy',true],null],'Devanagari names (व्यंकटेश is the Marathi spelling)');
 console.log(fail?fail+' failures':'all passed');
 process.exitCode=fail?1:0;

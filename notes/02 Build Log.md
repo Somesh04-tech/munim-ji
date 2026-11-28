@@ -169,3 +169,44 @@ The requirements come from the Build for Bharat Round 2 dashboard: a public repo
   5. Next payment with silence → one re-ask, then "still could not hear you". The screen shows **Say it again | Chit fund | Personal | Someone else | Change language**.
   6. "has laxmi paid" → "Did you mean Lakshmi Iyer?" → "yes" → "No, Lakshmi Iyer has not paid this month", then back to the open question.
 - **Not yet verified** on a real phone.
+
+## Step 5: Hindi and Marathi (2026-11-28)
+
+**Built**
+- **`LANG.hi`** (`hi-IN`) and **`LANG.mr`** (`mr-IN`): every UI string and spoken line, plus:
+  - yes/no words;
+  - category words (Marathi includes suffixed forms such as भिशीचे / भिशीसाठी);
+  - command phrases;
+  - number words: Hindi दो हजार, डेढ़ हज़ार 1,500, ढाई हजार 2,500, पांच सौ; Marathi दोन हजार, दीड 1,500, अडीच 2,500, पाचशे 500, शंभर;
+  - "has X paid" patterns: क्या वेंकटेश ने पैसे दिए / वेंकटेशने पैसे भरले का;
+  - "for whom" patterns: Hindi सुनील को दे दो; Marathi सुनीलला दे / सुनीलसाठी, where the particle is attached to the name;
+  - the reminder text: नमस्कार … रु. 2,000 बाकी है / आहे … धन्यवाद.
+
+  The language buttons enable themselves, because `LANG` now has `hi` and `mr`.
+- **`prepareLang()`** normalizes every word list, then adds the English and romanized words to Hindi and Marathi. Owners mix them: "haan", "total", "payment". This also makes the en-IN retry useful.
+- **`normalize()`** now unifies Devanagari spellings:
+  - Unicode normalization first, then the nukta is removed (हज़ार = हजार, छोड़ो = छोडो, दुसऱ्या = दुसर्या);
+  - chandrabindu becomes anusvara (हाँ = हां);
+  - Devanagari digits become ASCII (२००० = 2000).
+- **Names spoken in Devanagari:** `devaToLatin()` (consonants, matras, inherent and final schwa) lets वेंकटेश, लक्ष्मी, रमेश पाटील and व्यंकटेश match the SMS names directly. Same name in a different script means no "Did you mean?" question.
+- **Category handling:**
+  - "No, personal" now strips the current language's no-words, so it works in Hindi and Marathi too;
+  - Marathi `otherPattern` detects …ला / …साठी suffixes as "someone else".
+- **A scale word alone counts as one of it:** "हजार रुपये" = 1,000. Fractions such as डेढ़ and अडीच are rounded to whole rupees.
+- **Ledger dates** are shown in the chosen language's locale.
+- **Fuzzy name threshold raised from 0.6 to 0.75.** The Hindi trace showed "सुनील को दे दो" asking "Did you mean Sunita Deshmukh?". Sunil is a different person. Vyankatesh (0.8), "venkatesh redy" (0.93) and laxmi/lakshmi (sound match) still match.
+
+**Verified**
+- `tests/logic.test.js`: all checks pass.
+  - **Key-parity check:** hi and mr have every key that en has, with the same types.
+  - About 50 Hindi and Marathi checks: categories, someone-else with name extraction, yes/no (including romanized), corrections, every command, "has X paid", amounts, transliteration, Devanagari name matching, and "Sunil is not Sunita".
+- **Headless Chrome, Hindi**, with a fake recognizer answering in Devanagari:
+  - recognition runs in `hi-IN`;
+  - after a miss, one `en-IN` retry session, then back to `hi-IN`;
+  - "हाँ जी" saves; "किसने नहीं दिया" lists the pending members and repeats the open question;
+  - the chip shows 🌐 हिन्दी and `<html lang="hi">`.
+- **Headless Chrome, Marathi:** "भिशीचे आहेत" → chit fund, "हो" → saved; "कोणी भरले नाही" → 7 pending.
+- Screenshots in both languages: replies, buttons, ledger, members panel and counters all render in Devanagari.
+- **Not yet verified:**
+  - **Real Android:** what Chrome actually returns for `hi-IN` / `mr-IN` speech, and whether the phone has Hindi and Marathi voices. Without a voice, the app shows the text and chimes, as built in step 4.
+  - **Translation review:** a native speaker should check the wording.
