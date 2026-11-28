@@ -60,3 +60,19 @@ The requirements come from the Build for Bharat Round 2 dashboard: a public repo
 - Added `.dockerignore`, and a `README.md` with run steps, a demo flow, the architecture and tests.
 - No keys and no `.env` are needed, so no `.env.example` is required.
 - **Not verified:** Docker isn't installed on this Mac, so the container hasn't been built or run yet.
+
+## Step 3: WhatsApp reminders (2026-11-28)
+
+**Built**
+- **"Remind them"** (also "send reminders", "whatsapp", "message them", "yaad dilao") asks *"Send a reminder to 6 people: Sunita, Mohammed, …?"* Nothing happens without a yes.
+- **On yes,** a card appears per pending member: "Reminder i of n", the message preview, a large green **Open WhatsApp · Name** link (`https://wa.me/<phone>?text=…`) and a **Skip** button. Voice "skip" or "next" also works; "stop" or "cancel" ends the reminders.
+- **Why a tap:** browsers block opening WhatsApp without a user tap, and this also keeps the owner in control. After a tap the next card appears, and at the end the app says "Done. X reminders opened, Y skipped."
+- **Message text** comes from the `LANG` table (`reminder`): *"Namaskar Sunita, this month's chit amount of Rs 2,000 is pending. Please pay when convenient. Thank you."*
+- **Members panel:** reminded members show a blue **Reminded** tag.
+- **"Remind" during a payment:** asking for reminders while a payment question is open replies "Let us finish this first", then asks the question again.
+- **Help text** now matches the brief: "payments, who has not paid, reminders and totals".
+
+**Verified**
+- `tests/logic.test.js`: all checks pass, including 11 new ones covering remind intents, the yes/no/skip/stop states, the wa.me URL and the message text.
+- Headless Chrome trace of the full flow: 2 saves, then remind, yes, one card opened and 5 skipped. Result: "Done. 1 reminder opened, 5 skipped", with the panel showing Paid ×2, Reminded ×1, Pending ×5.
+- **Not yet verified:** opening WhatsApp on a real phone, which needs the WhatsApp app. The sample phone numbers (`9198000000xx`) are fake, so in the demo WhatsApp may say the number isn't on WhatsApp. The message is still filled in correctly.

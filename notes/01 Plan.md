@@ -16,7 +16,7 @@ Approved 2026-11-28. Source brief: [[00 BRIEF]].
 |---|---|---|
 | 1 | Mic, English recognition (en-IN) and speech output, simulated SMS with OTP filter, category question, yes/no confirm, save to ledger, global commands | Done |
 | 2 | CSV export (button and voice), members Paid/Pending panel, mic-session fix | Done |
-| 3 | WhatsApp reminders through wa.me links, confirmed first, opened one at a time | — |
+| 3 | WhatsApp reminders through wa.me links, confirmed first, opened one at a time | Done |
 | 4 | Error handling: Retry button, tap fallbacks after two misses, en-IN retry, chime when no voice, fuzzy name match ("Did you mean…?"), spoken amounts | — |
 | 5 | Marathi and Hindi | — |
 | 6 | Kannada, Tamil and Telugu | — |

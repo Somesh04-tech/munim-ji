@@ -25,7 +25,8 @@ Then open **http://localhost:3000** in Chrome.
 3. Munim Ji says: *"Ramesh Patil sent 2,000 rupees. Is this chit fund, personal, or for someone else?"*
 4. Say **"chit fund"**, then **"yes"**. The row appears in the ledger with a green tick.
 5. Ask **"Who hasn't paid?"**, then **"How much came in?"**
-6. Say **"download"** to export the ledger as CSV.
+6. Say **"Remind them"**, then **"yes"**. A card appears for each pending member: tap **Open WhatsApp** and the reminder is filled in, so you only tap Send. Say or tap **"skip"** to move on.
+7. Say **"download"** to export the ledger as CSV.
 
 These also work: "send to Sunil", "no, personal" (corrects the category), "cancel", "change language". The yes/no words come from all six languages: haan, ho, aamaam, avunu, houdu / nahi, illa, kadhu.
 

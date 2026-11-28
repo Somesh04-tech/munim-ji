@@ -88,6 +88,12 @@
   }
   .choice.yes { background: var(--green); color: #fff; }
   .choice.no { border-color: var(--red); color: var(--red); }
+  .choice.wa {
+    background: #1fa855; border-color: #1fa855; color: #fff; text-decoration: none;
+    display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px 14px;
+  }
+  .remind-head { font-size: .9rem; font-weight: 700; color: var(--muted); }
+  .wa-msg { background: #e7f8ee; border: 1px solid #b7e4c7; border-radius: 14px; padding: 12px 14px; font-size: 1rem; }
 
   /* Payment card */
   .payment {
@@ -133,6 +139,7 @@
   .member .st { font-size: .75rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; background: #fff1e6; color: var(--red); }
   .member.paid { border-color: #86efac; }
   .member.paid .st { background: var(--green-soft); color: var(--green-dark); }
+  .member .st.reminded { background: #e0f2fe; color: #075985; }
   @media (max-width: 380px) { .members { grid-template-columns: 1fr; } }
 
   /* Test mode */
@@ -274,6 +281,10 @@ const LANG = {
       paid: 'Paid',
       pendingTag: 'Pending',
       paidCount: (paid, total) => `${paid} of ${total} paid`,
+      reminded: 'Reminded',
+      openWhatsApp: name => `Open WhatsApp · ${name}`,
+      skip: 'Skip',
+      reminderOf: (i, n) => `Reminder ${i} of ${n}`,
       testMode: 'Test mode: type instead of speaking',
       testPlaceholder: 'e.g. chit fund / yes / who hasn\'t paid',
       send: 'Send',
@@ -300,12 +311,22 @@ const LANG = {
       allPaid: 'Everyone has paid this month.',
       totals: (total, parts) => `This month ${total} rupees came in. ${parts}.`,
       noTotals: 'No payments recorded yet this month.',
-      help: 'I can help with payments, who has not paid, and totals.',
+      help: 'I can help with payments, who has not paid, reminders and totals.',
       notHeard: 'I could not hear that, please say it again.',
       chooseLanguage: 'Please choose your language.',
       exported: n => `Downloaded the ledger with ${n} ${n === 1 ? 'entry' : 'entries'}.`,
       nothingToExport: 'The ledger is empty, nothing to download yet.',
+      remindConfirm: (n, names) => n === 1 ? `Send a reminder to 1 person, ${names}?` : `Send a reminder to ${n} people: ${names}?`,
+      remindNone: 'Everyone has paid this month. No reminders needed.',
+      remindStep: (i, n, name) => `Reminder ${i} of ${n}: ${name}. Tap the green button to open WhatsApp, then tap Send.`,
+      remindDone: (opened, skipped) => `Done. ${opened} ${opened === 1 ? 'reminder' : 'reminders'} opened` + (skipped ? `, ${skipped} skipped.` : '.'),
+      remindCancelled: 'Okay, no reminders sent.',
+      remindStopped: 'Okay, stopped the reminders.',
+      tapToOpen: 'Tap the green button to open WhatsApp.',
+      finishFirst: 'Let us finish this first.',
     },
+    // WhatsApp reminder text. Greeting differs per language (Namaskar / Vanakkam / Namaskaram / Namaskara).
+    reminder: (first, amt) => `Namaskar ${first}, this month's chit amount of Rs ${amt} is pending. Please pay when convenient. Thank you.`,
     list: items => items.length <= 1 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1],
     // Users mix languages, so the yes/no lists include words from all six languages.
     yes: ['yes', 'yeah', 'yep', 'ya', 'yes please', 'correct', 'right', 'thats right', 'ok', 'okay', 'sure', 'save', 'save it',
@@ -331,6 +352,8 @@ const LANG = {
                 'yet to pay', 'not yet paid', 'pending', 'unpaid', 'who owes', 'baki', 'baaki'],
       totals: ['how much', 'total', 'totals', 'came in', 'collection', 'collected', 'kitna', 'kitne'],
       export: ['export', 'download', 'csv', 'excel', 'spreadsheet', 'sheet'],
+      remind: ['remind', 'remind them', 'reminder', 'reminders', 'send reminder', 'send reminders', 'whatsapp', 'message them', 'yaad dilao', 'aathvan'],
+      next: ['next', 'skip', 'later', 'agla', 'aage', 'pudhe'],
     },
   },
 };
@@ -456,6 +479,7 @@ function interpret(text, st, Lx) {
   const c = Lx.commands;
   if (matchAny(n, c.changeLanguage)) return { type: 'change_language' };
   if (matchAny(n, c.cancel)) return { type: 'cancel' };
+  if (matchAny(n, c.remind)) return { type: 'remind' };   // before 'pending': "remind the pending ones"
   if (matchAny(n, c.pending)) return { type: 'pending' };
   if (matchAny(n, c.totals)) return { type: 'totals' };
   if (matchAny(n, c.export)) return { type: 'export' };
@@ -467,6 +491,14 @@ function interpret(text, st, Lx) {
   if (st === 'await_other_name') {
     const who = extractWhom(n, Lx) || cleanName(n, Lx);
     if (who) return { type: 'name', value: who };
+  }
+  if (st === 'await_remind_confirm') {
+    const yn = detectYesNo(n, Lx);
+    if (yn) return { type: yn };
+  }
+  if (st === 'reminding') {
+    if (matchAny(n, c.next)) return { type: 'skip' };
+    if (detectYesNo(n, Lx) === 'yes' || hasPhrase(n, 'open') || hasPhrase(n, 'send')) return { type: 'tap_hint' };
   }
   if (st === 'await_confirm') {
     const yn = detectYesNo(n, Lx);
@@ -496,6 +528,11 @@ function computeTotals(ledger, now) {
 
 const fmt = n => Number(n).toLocaleString('en-IN');
 
+function waLink(member, Lx) {
+  const text = Lx.reminder(member.name.split(' ')[0], fmt(member.amount));
+  return `https://wa.me/${member.phone}?text=${encodeURIComponent(text)}`;
+}
+
 const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 function csvCell(v) {
@@ -517,10 +554,12 @@ function toCsv(ledger, Lx) {
 const STORE_KEY = 'munimji.lang';
 const app = {
   lang: null,
-  state: 'idle',          // idle | await_category | await_other_name | await_confirm
+  state: 'idle',          // idle | await_category | await_other_name | await_confirm | await_remind_confirm | reminding
   pending: null,          // { smsId, amount, name, cat, forWhom }
   ledger: [],
   savedSms: new Set(),
+  remind: null,           // { list, i, opened, skipped } while sending reminders
+  reminded: new Set(),    // member names reminded this session
   missCount: 0,
 };
 const L = () => LANG[app.lang] || LANG.en;
@@ -671,11 +710,56 @@ function renderChoices() {
     add(Lx.cat.chit, '', { type: 'category', cat: 'chit' });
     add(Lx.cat.personal, '', { type: 'category', cat: 'personal' });
     add(Lx.cat.other, '', { type: 'category', cat: 'other', forWhom: null });
-  } else if (app.state === 'await_confirm') {
+  } else if (app.state === 'reminding') {
+    renderReminderCard(box);
+  } else if (app.state === 'await_confirm' || app.state === 'await_remind_confirm') {
     box.classList.add('two');
     add(Lx.ui.yes, 'yes', { type: 'yes' });
     add(Lx.ui.no, 'no', { type: 'no' });
   }
+}
+
+function renderReminderCard(box) {
+  const r = app.remind, m = r.list[r.i], Lx = L();
+  const head = document.createElement('div');
+  head.className = 'remind-head';
+  head.textContent = Lx.ui.reminderOf(r.i + 1, r.list.length);
+  const msg = document.createElement('div');
+  msg.className = 'wa-msg';
+  msg.textContent = Lx.reminder(firstName(m.name), fmt(m.amount));
+  const a = document.createElement('a');
+  a.className = 'choice wa';
+  a.href = waLink(m, Lx);
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.textContent = Lx.ui.openWhatsApp(m.name);
+  // A real tap opens WhatsApp (browsers block opening it without one); then move to the next person.
+  a.onclick = () => {
+    stopListening();
+    r.opened++;
+    app.reminded.add(m.name);
+    renderMembers();
+    setTimeout(nextReminder, 400);
+  };
+  const skip = document.createElement('button');
+  skip.className = 'choice no';
+  skip.textContent = Lx.ui.skip;
+  skip.onclick = () => { stopListening(); showTranscript(Lx.ui.skip, 'tapped'); act({ type: 'skip' }); };
+  box.append(head, msg, a, skip);
+}
+
+function nextReminder() {
+  const r = app.remind;
+  if (!r || app.state !== 'reminding') return;
+  r.i++;
+  if (r.i >= r.list.length) {
+    const text = L().say.remindDone(r.opened, r.skipped);
+    setState('idle');
+    say(text, { ok: r.opened > 0 });
+    return;
+  }
+  setState('reminding');
+  say(currentQuestion());
 }
 
 function catLabel(r) {
@@ -719,8 +803,9 @@ function renderMembers() {
     const n = document.createElement('span');
     n.textContent = m.name;
     const st = document.createElement('span');
-    st.className = 'st';
-    st.textContent = paid ? ui.paid : ui.pendingTag;
+    const reminded = !paid && app.reminded.has(m.name);
+    st.className = 'st' + (reminded ? ' reminded' : '');
+    st.textContent = paid ? ui.paid : reminded ? ui.reminded : ui.pendingTag;
     d.append(n, st);
     box.appendChild(d);
   });
@@ -779,7 +864,7 @@ function onSmsArrived(sms) {
 /* ---------- Conversation ---------- */
 function setState(st) {
   app.state = st;
-  if (st === 'idle') app.pending = null;
+  if (st === 'idle') { app.pending = null; app.remind = null; }
   renderPayment();
   renderChoices();
 }
@@ -792,7 +877,9 @@ function catText(p) {
 }
 
 function currentQuestion() {
-  const p = app.pending, S = L().say;
+  const p = app.pending, S = L().say, r = app.remind;
+  if (app.state === 'await_remind_confirm') return S.remindConfirm(r.list.length, L().list(r.list.map(m => firstName(m.name))));
+  if (app.state === 'reminding') return S.remindStep(r.i + 1, r.list.length, r.list[r.i].name);
   if (!p) return '';
   if (app.state === 'await_category') return S.reaskCategory(p.name, fmt(p.amount));
   if (app.state === 'await_other_name') return S.askWhom;
@@ -817,7 +904,11 @@ function act(intent) {
       return;
 
     case 'cancel':
-      if (inFlow()) { setState('idle'); say(S.cancelled); }
+      if (app.state === 'reminding' || app.state === 'await_remind_confirm') {
+        const msg = app.state === 'reminding' ? S.remindStopped : S.remindCancelled;
+        setState('idle'); say(msg);
+      }
+      else if (inFlow()) { setState('idle'); say(S.cancelled); }
       else say(S.nothingToCancel);
       return;
 
@@ -838,6 +929,26 @@ function act(intent) {
       say(withReprompt(text), { listen: inFlow() });
       return;
     }
+
+    case 'remind': {
+      if (inFlow()) { say(S.finishFirst + ' ' + currentQuestion(), { listen: app.state !== 'reminding' }); return; }
+      const list = pendingMembers(app.ledger, MEMBERS, new Date());
+      if (!list.length) { say(S.remindNone); return; }
+      app.remind = { list, i: 0, opened: 0, skipped: 0 };
+      setState('await_remind_confirm');
+      say(currentQuestion(), { listen: true });
+      return;
+    }
+
+    case 'skip':
+      if (app.state !== 'reminding') return act({ type: 'unclear' });
+      app.remind.skipped++;
+      nextReminder();
+      return;
+
+    case 'tap_hint':
+      say(S.tapToOpen);
+      return;
 
     case 'export':
       if (!app.ledger.length) { say(withReprompt(S.nothingToExport), { listen: inFlow() }); return; }
@@ -867,11 +978,17 @@ function act(intent) {
       return;
 
     case 'yes':
+      if (app.state === 'await_remind_confirm') {
+        setState('reminding');
+        say(currentQuestion());
+        return;
+      }
       if (app.state !== 'await_confirm') return act({ type: 'unclear' });
       saveEntry();
       return;
 
     case 'no':
+      if (app.state === 'await_remind_confirm') { setState('idle'); say(S.remindCancelled); return; }
       if (app.state !== 'await_confirm') return act({ type: 'unclear' });
       app.pending.cat = null; app.pending.forWhom = null;
       setState('await_category');
@@ -883,7 +1000,8 @@ function act(intent) {
       return;
 
     default: // unclear
-      if (app.state === 'await_confirm') say(S.yesOrNo + ' ' + currentQuestion(), { listen: true });
+      if (app.state === 'await_confirm' || app.state === 'await_remind_confirm') say(S.yesOrNo + ' ' + currentQuestion(), { listen: true });
+      else if (app.state === 'reminding') say(S.tapToOpen);
       else say(withReprompt(S.help), { listen: inFlow() });
   }
 }
