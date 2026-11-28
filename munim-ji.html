@@ -123,6 +123,17 @@
   tr.new td { animation: flash 2.2s ease-out; }
   @keyframes flash { from { background: #bbf7d0; } to { background: transparent; } }
   .empty { padding: 16px; color: var(--muted); }
+  .section-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 26px 0 8px; }
+  .section-row h2.section { margin: 0; }
+  .members { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .member {
+    background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .95rem;
+  }
+  .member .st { font-size: .75rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; background: #fff1e6; color: var(--red); }
+  .member.paid { border-color: #86efac; }
+  .member.paid .st { background: var(--green-soft); color: var(--green-dark); }
+  @media (max-width: 380px) { .members { grid-template-columns: 1fr; } }
 
   /* Test mode */
   details.test { margin-top: 22px; background: var(--card); border: 2px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
@@ -187,7 +198,10 @@
     <button class="sms-btn" id="smsBtn" data-ui="simulate"></button>
     <div class="sms-list" id="smsList" hidden></div>
 
-    <h2 class="section" data-ui="ledger"></h2>
+    <div class="section-row">
+      <h2 class="section" data-ui="ledger"></h2>
+      <button class="chip" id="csvBtn" data-ui="exportCsv"></button>
+    </div>
     <div class="table-wrap">
       <table>
         <thead><tr>
@@ -198,6 +212,12 @@
       </table>
       <div class="empty" id="ledgerEmpty" data-ui="emptyLedger"></div>
     </div>
+
+    <div class="section-row">
+      <h2 class="section" data-ui="members"></h2>
+      <span class="note" id="memberCount"></span>
+    </div>
+    <div class="members" id="members"></div>
 
     <details class="test" id="testMode">
       <summary data-ui="testMode"></summary>
@@ -248,6 +268,12 @@ const LANG = {
       ledger: 'Ledger',
       colDate: 'Date', colName: 'Name', colAmount: 'Amount', colCategory: 'Category',
       emptyLedger: 'No payments saved yet.',
+      colForWhom: 'For whom',
+      exportCsv: '⬇ Download CSV',
+      members: 'Members this month',
+      paid: 'Paid',
+      pendingTag: 'Pending',
+      paidCount: (paid, total) => `${paid} of ${total} paid`,
       testMode: 'Test mode: type instead of speaking',
       testPlaceholder: 'e.g. chit fund / yes / who hasn\'t paid',
       send: 'Send',
@@ -277,6 +303,8 @@ const LANG = {
       help: 'I can help with payments, who has not paid, and totals.',
       notHeard: 'I could not hear that, please say it again.',
       chooseLanguage: 'Please choose your language.',
+      exported: n => `Downloaded the ledger with ${n} ${n === 1 ? 'entry' : 'entries'}.`,
+      nothingToExport: 'The ledger is empty, nothing to download yet.',
     },
     list: items => items.length <= 1 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1],
     // Users mix languages, so the yes/no lists include words from all six languages.
@@ -302,6 +330,7 @@ const LANG = {
       pending: ['hasnt paid', 'has not paid', 'havent paid', 'have not paid', 'not paid', 'didnt pay', 'did not pay',
                 'yet to pay', 'not yet paid', 'pending', 'unpaid', 'who owes', 'baki', 'baaki'],
       totals: ['how much', 'total', 'totals', 'came in', 'collection', 'collected', 'kitna', 'kitne'],
+      export: ['export', 'download', 'csv', 'excel', 'spreadsheet', 'sheet'],
     },
   },
 };
@@ -429,6 +458,7 @@ function interpret(text, st, Lx) {
   if (matchAny(n, c.cancel)) return { type: 'cancel' };
   if (matchAny(n, c.pending)) return { type: 'pending' };
   if (matchAny(n, c.totals)) return { type: 'totals' };
+  if (matchAny(n, c.export)) return { type: 'export' };
 
   if (st === 'await_category') {
     const cat = detectCategory(n, Lx);
@@ -466,6 +496,21 @@ function computeTotals(ledger, now) {
 
 const fmt = n => Number(n).toLocaleString('en-IN');
 
+const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function csvCell(v) {
+  let s = v == null ? '' : String(v);
+  if (typeof v === 'string' && /^[=+\-@]/.test(s)) s = "'" + s;   // stop spreadsheet formula injection
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function toCsv(ledger, Lx) {
+  const u = Lx.ui;
+  const rows = [[u.colDate, u.colName, u.colAmount, u.colCategory, u.colForWhom]];
+  ledger.forEach(r => rows.push([isoDate(r.date), r.name, r.amount, Lx.cat[r.cat], r.forWhom || '']));
+  return rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
 /* =====================================================================
    APP (DOM, speech)
    ===================================================================== */
@@ -495,6 +540,7 @@ function init() {
   $('langChip').onclick = () => act({ type: 'change_language' });
   $('mic').onclick = onMicTap;
   $('smsBtn').onclick = toggleSmsList;
+  $('csvBtn').onclick = () => { stopListening(); act({ type: 'export' }); };
   $('testForm').addEventListener('submit', e => {
     e.preventDefault();
     const v = $('testInput').value.trim();
@@ -658,6 +704,39 @@ function renderLedger(newId = null) {
     body.appendChild(tr);
   });
   $('ledgerEmpty').hidden = app.ledger.length > 0;
+  renderMembers();
+}
+
+function renderMembers() {
+  const box = $('members');
+  box.textContent = '';
+  const ui = L().ui;
+  const pend = new Set(pendingMembers(app.ledger, MEMBERS, new Date()).map(m => m.name));
+  MEMBERS.forEach(m => {
+    const paid = !pend.has(m.name);
+    const d = document.createElement('div');
+    d.className = 'member' + (paid ? ' paid' : '');
+    const n = document.createElement('span');
+    n.textContent = m.name;
+    const st = document.createElement('span');
+    st.className = 'st';
+    st.textContent = paid ? ui.paid : ui.pendingTag;
+    d.append(n, st);
+    box.appendChild(d);
+  });
+  $('memberCount').textContent = ui.paidCount(MEMBERS.length - pend.size, MEMBERS.length);
+}
+
+function downloadCsv() {
+  const blob = new Blob(['\uFEFF' + toCsv(app.ledger, L())], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `munim-ji-ledger-${isoDate(new Date()).slice(0, 7)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /* ---------- SMS ---------- */
@@ -760,6 +839,12 @@ function act(intent) {
       return;
     }
 
+    case 'export':
+      if (!app.ledger.length) { say(withReprompt(S.nothingToExport), { listen: inFlow() }); return; }
+      downloadCsv();
+      say(withReprompt(S.exported(app.ledger.length)), { listen: inFlow() });
+      return;
+
     case 'category': {
       if (!app.pending) return act({ type: 'unclear' });
       app.pending.cat = intent.cat;
@@ -835,6 +920,7 @@ function pickVoice() {
 
 let speakToken = 0;
 function say(text, opts = {}) {
+  stopListening();                    // never keep an old mic session open while the app talks
   showReply(text, !!opts.ok);
   const token = ++speakToken;
   const after = () => {
@@ -870,13 +956,19 @@ function onMicTap() {
 }
 
 function stopListening() {
-  if (rec && listening) { rec.userStopped = true; try { rec.abort(); } catch (e) {} }
+  if (rec && listening) {
+    rec.userStopped = true;
+    try { rec.abort(); } catch (e) {}
+    listening = false;
+    $('mic').classList.remove('listening');
+  }
 }
 
 function startListening() {
   if (!SR || listening) return;
   const r = new SR();
   rec = r;
+  listening = true;                   // set now, so a second call can't open a parallel session
   r.lang = L().speech;
   r.interimResults = true;
   r.continuous = false;
@@ -885,7 +977,7 @@ function startListening() {
   r.finalConf = null;
   r.errorType = null;
 
-  r.onstart = () => { listening = true; $('mic').classList.add('listening'); setStatus(L().ui.listening); };
+  r.onstart = () => { $('mic').classList.add('listening'); setStatus(L().ui.listening); };
   r.onresult = e => {
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -903,6 +995,7 @@ function startListening() {
     }
   };
   r.onend = () => {
+    if (rec !== r) return;            // an older, aborted session: ignore
     listening = false;
     $('mic').classList.remove('listening');
     setStatus(L().ui.tapToSpeak);

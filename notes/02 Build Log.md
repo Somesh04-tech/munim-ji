@@ -26,3 +26,27 @@ Plan: [[01 Plan]]
 - No chime fallback when the device has no voice for the language.
 - Recognition errors such as `network` or `audio-capture` are treated as "could not hear".
 - The ledger is kept only in memory, so a page reload clears it.
+
+## Hosting (2026-11-28)
+
+- Pushed to the public GitHub repo https://github.com/Somesh04-tech/munim-ji.
+- Deployed to Vercel at https://munim-ji-pearl.vercel.app. `/` redirects to `/munim-ji`.
+- `.vercelignore` keeps `notes/`, the brief, the tests and the Obsidian files off the site.
+
+## Step 2: CSV export and members panel (2026-11-28)
+
+**Built**
+- **Download CSV** button next to the Ledger heading. Voice and typed commands such as "download", "export", "csv", "excel" and "sheet" work in any state.
+  - Columns: Date (YYYY-MM-DD), Name, Amount, Category, For whom.
+  - Written as UTF-8 with a byte-order mark, so Excel shows Indian scripts correctly later.
+  - Cells starting with `= + - @` are escaped, so spreadsheet formulas can't run.
+  - File name: `munim-ji-ledger-YYYY-MM.csv`.
+- **Members this month** panel: all 8 members shown as Paid or Pending, with an "X of 8 paid" counter. It updates as soon as a row is saved.
+- **Bug fixed:** a mic session opened for an earlier question stayed open after the app moved on, for example after typing in test mode or tapping an SMS while listening. When it ended, the app wrongly said "I could not hear that", sometimes several times.
+  - The app now stops any open mic session before it speaks.
+  - The listening guard is set immediately, and end events from old sessions are ignored.
+
+**Verified**
+- `tests/logic.test.js` (moved into the repo): all checks pass, including the new ones for the export command and CSV escaping.
+- Headless Chrome trace of the scripted flow (2 saves, then "download the sheet"): replies arrive in the right order, with no stray "could not hear".
+- **Not yet verified:** the actual file download on a phone.
