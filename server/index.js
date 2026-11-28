@@ -7,6 +7,7 @@ import { load, reset, dataFile } from './store.js';
 import { addCredit, runTool, list_unpaid, get_balance } from './tools.js';
 import { aiEnabled, runAgent, readSms, MODEL } from './agent.js';
 import { LANGS } from './i18n.js';
+import { speechEnabled, speechProvider, synthesize, transcribe } from './speech.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = path.join(ROOT, 'munim-ji.html');
@@ -20,7 +21,7 @@ export function createApp() {
   app.get('/api/state', (req, res) => {
     const db = load();
     res.json({
-      meta: { mode: mode(), model: aiEnabled() ? MODEL : null, speech: process.env.SPEECH_API_KEY ? 'provider' : 'browser' },
+      meta: { mode: mode(), model: aiEnabled() ? MODEL : null, speech: speechProvider() },
       account: get_balance(),
       members: db.members.map(m => ({ name: m.name, phone: m.phone, due: m.due })),
       payments: db.payments,
@@ -65,6 +66,32 @@ export function createApp() {
     res.json({ result: runTool(req.params.name, req.body || {}, actions), actions });
   });
 
+  // Voice adapter (Sarvam AI). Without SPEECH_API_KEY: 501, and the browser uses its own voice.
+  app.post('/api/speech/tts', async (req, res) => {
+    if (!speechEnabled()) return res.status(501).json({ error: 'speech key not set' });
+    const b = req.body || {};
+    const text = String(b.text || '').trim();
+    if (!text) return res.status(400).json({ error: 'text required' });
+    try {
+      const out = await synthesize(text, LANGS.includes(b.lang) ? b.lang : 'en');
+      res.type(out.mime).send(out.audio);
+    } catch (e) {
+      console.error('tts error:', e && e.message);
+      res.status(502).json({ error: 'tts_unavailable' });
+    }
+  });
+
+  app.post('/api/speech/stt', express.raw({ type: () => true, limit: '3mb' }), async (req, res) => {
+    if (!speechEnabled()) return res.status(501).json({ error: 'speech key not set' });
+    if (!req.body || !req.body.length) return res.status(400).json({ error: 'audio required' });
+    try {
+      res.json(await transcribe(req.body, req.get('content-type') || 'audio/webm'));
+    } catch (e) {
+      console.error('stt error:', e && e.message);
+      res.status(502).json({ error: 'stt_unavailable' });
+    }
+  });
+
   // Demo only: start the ledger over.
   app.post('/api/reset', (req, res) => { reset(); res.json({ ok: true }); });
 
@@ -76,7 +103,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const port = Number(process.env.PORT) || 3000;
   load();
   createApp().listen(port, () => {
-    console.log(`Munim Ji on http://localhost:${port}  (mode: ${aiEnabled() ? 'ai, model ' + MODEL : 'basic: AI key not set'})`);
+    console.log(`Munim Ji on http://localhost:${port}  (mode: ${aiEnabled() ? 'ai, model ' + MODEL : 'basic: AI key not set'}; voice: ${speechProvider()})`);
     console.log(`Ledger: ${dataFile()}`);
   });
 }

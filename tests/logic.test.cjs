@@ -3,8 +3,8 @@ const fs=require('fs'),vm=require('vm');
 const html=fs.readFileSync(require('path').join(__dirname,'..','munim-ji.html'),'utf8');
 const js=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const ctx={console};vm.createContext(ctx);
-vm.runInContext(js+';globalThis.T={devaToLatin,parseSpokenAmount,matchMember,waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES};',ctx);
-const {devaToLatin,parseSpokenAmount,matchMember,waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES}=ctx.T;
+vm.runInContext(js+';globalThis.T={findWake,detectLang,devaToLatin,parseSpokenAmount,matchMember,waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES};',ctx);
+const {findWake,detectLang,devaToLatin,parseSpokenAmount,matchMember,waLink,toCsv,parseSms,classifySms,randomCreditSms,interpret,pendingMembers,computeTotals,LANG,MEMBERS,SIM_SAMPLES}=ctx.T;
 let fail=0;const eq=(a,b,m)=>{const ok=JSON.stringify(a)===JSON.stringify(b);if(!ok){fail++;console.log('FAIL',m,'\n got',JSON.stringify(a),'\n want',JSON.stringify(b));}};
 // SMS classification: credits are read, everything else is ignored
 const cls=SIM_SAMPLES.map(x=>{const c=classifySms(x.text);return c.kind==='credit'?[c.name,c.amount]:c.reason;});
@@ -110,5 +110,13 @@ eq(['दोन हजार','दीड हजार','अडीच हजार
 eq([devaToLatin('रमेश'),devaToLatin('वेंकटेश'),devaToLatin('सुनीता')],['ramesh','venkatesh','suneeta'],'transliteration');
 eq([M('वेंकटेश'),M('लक्ष्मी'),M('रमेश पाटील'),M('व्यंकटेश'),M('सुनील')],
    [['Venkatesh Reddy',true],['Lakshmi Iyer',true],['Ramesh Patil',true],['Venkatesh Reddy',true],null],'Devanagari names (व्यंकटेश is the Marathi spelling)');
+// A3: wake word in every script; the words after it are the command
+const W=t=>{const h=findWake(t);return h?h.rest:null;};
+eq([W('Munim Ji'),W("Munim ji, what's my account balance?"),W('ok munimji how many people still have to pay'),W('मुनीम जी मेरा बैलेंस कितना है'),
+    W('ಮುನೀಮ್ ಜೀ'),W('முனீம் ஜீ'),W('మునీమ్ జీ'),W('what is my balance'),W('Muneem jee total')],
+   ['',"whats my account balance",'how many people still have to pay','मेरा बैलेंस कितना है','','','',null,'total'],'wake word');
+// A4: language of an utterance
+eq(['what is my balance','मेरा बैलेंस कितना है','माझे पैसे किती आले','ನನ್ನ ಬ್ಯಾಲೆನ್ಸ್ ಎಷ್ಟು','என் இருப்பு எவ்வளவு','నా బ్యాలెన్స్ ఎంత'].map(detectLang),
+   ['en','hi','mr','kn','ta','te'],'detect language');
 console.log(fail?fail+' failures':'all passed');
 process.exitCode=fail?1:0;

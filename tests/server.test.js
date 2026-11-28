@@ -125,5 +125,43 @@ eq((await readSms('Money arrived from Anita Rao to your account', { api: smsApi(
 eq((await readSms('Rs 2000 credited to A/c XX1234 from RAMESH PATIL via UPI.', { api: smsApi({ kind: 'credit', amount: 20000, sender: 'Ramesh', balance_after: 0 }) })).amount,
    2000, 'regex amount wins over a different LLM amount');
 
+/* ---------- voice adapter (Sarvam) ---------- */
+{
+  const http = await import('http');
+  const seen = [];
+  const fakeSarvam = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', c => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      seen.push({ url: req.url, key: req.headers['api-subscription-key'], type: req.headers['content-type'], body: body.toString('latin1') });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      if (req.url === '/text-to-speech') res.end(JSON.stringify({ request_id: 'r1', audios: [Buffer.from('FAKEMP3').toString('base64')] }));
+      else res.end(JSON.stringify({ request_id: 'r2', transcript: 'मेरा बैलेंस कितना है', language_code: 'hi-IN' }));
+    });
+  }).listen(0);
+  await new Promise(r => fakeSarvam.on('listening', r));
+
+  const srv = createApp().listen(0);
+  const b = `http://127.0.0.1:${srv.address().port}`;
+  delete process.env.SPEECH_API_KEY;
+  eq((await fetch(b + '/api/speech/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'hi' }) })).status, 501, 'tts without key → 501');
+  eq((await fetch(b + '/api/state').then(r => r.json())).meta.speech, 'browser', 'voice = browser without key');
+
+  process.env.SPEECH_API_KEY = 'fake-speech-key';
+  process.env.SARVAM_BASE_URL = `http://127.0.0.1:${fakeSarvam.address().port}`;
+  eq((await fetch(b + '/api/state').then(r => r.json())).meta.speech, 'sarvam', 'voice = sarvam with key');
+  const tts = await fetch(b + '/api/speech/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'जी सर', lang: 'hi' }) });
+  eq([tts.status, tts.headers.get('content-type'), Buffer.from(await tts.arrayBuffer()).toString()], [200, 'audio/mpeg', 'FAKEMP3'], 'tts returns decoded audio');
+  const sent = JSON.parse(Buffer.from(seen[0].body, 'latin1').toString('utf8'));
+  eq([seen[0].key, sent.language_code, sent.model, sent.output_audio_codec, sent.text], ['fake-speech-key', 'hi-IN', 'bulbul:v3', 'mp3', 'जी सर'], 'tts request matches Sarvam API');
+  const stt = await fetch(b + '/api/speech/stt', { method: 'POST', headers: { 'Content-Type': 'audio/webm;codecs=opus' }, body: Buffer.from('FAKEWEBM') }).then(r => r.json());
+  eq(stt, { text: 'मेरा बैलेंस कितना है', lang: 'hi' }, 'stt returns text + detected language');
+  eq([seen[1].url, /multipart\/form-data/.test(seen[1].type), /name="model"\r\n\r\nsaaras:v4/.test(seen[1].body), /name="language_code"\r\n\r\nunknown/.test(seen[1].body), /filename="speech.webm"/.test(seen[1].body)],
+     ['/speech-to-text', true, true, true, true], 'stt request: multipart, saaras:v4, auto-detect language');
+  srv.close(); fakeSarvam.close();
+  delete process.env.SPEECH_API_KEY; delete process.env.SARVAM_BASE_URL;
+}
+
 console.log(fail ? fail + ' failures' : 'all passed');
 process.exitCode = fail ? 1 : 0;

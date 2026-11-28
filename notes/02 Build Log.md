@@ -271,3 +271,47 @@ The plan for this was written first; see "Agentic Munim Ji" in [[01 Plan]].
 - **Not yet verified:**
   - **A real Claude run:** needs `LLM_API_KEY`. The fake API checks the plumbing, not the model's judgement.
   - **Docker:** not installed on this Mac.
+
+## Steps A3, A4 and A5: wake word, language mirroring, voice adapter (2026-11-28)
+
+The user asked for skeletons of all three voice parts first; the API keys will be added afterwards for the demo.
+
+**A3: Wake word "Munim Ji"**
+- While idle, a continuous browser recognizer (`startWake`) listens in the current language and restarts itself when Chrome ends the session.
+- It stops whenever Munim Ji talks, thinks or listens for an answer, and restarts from `pump()`.
+- `findWake()` matches munim ji / munimji / muneem jee / munim g / मुनीम जी / ಮುನೀಮ್ ಜೀ / முனீம் ஜீ / మునీమ్ జీ in any recognizer alternative.
+- *"Munim Ji, what's my balance?"* runs the command at once. A bare "Munim Ji" moves to the `awake` state: Munim Ji says *"Yes sir, what can I do?"* (in the current language) and the next sentence is the command. After 2 silences it goes back to idle.
+- 👂 chip turns the wake word on or off. While idle the status reads *Say "Munim Ji" to ask anything*.
+
+**A4: Language mirroring**
+- `followLanguage(code)` switches the spoken language and, for en/hi/mr, the whole screen. For kn/ta/te it sets `convLang`: spoken and listened to in that language, with the screen staying in the chosen language for now.
+- **AI mode:** the agent's `reply_to_owner.lang` drives the switch. The browser sends the current spoken language with each turn.
+- **Basic mode:** `detectLang()` works from the script (Kannada, Tamil, Telugu blocks; Devanagari with Marathi markers, otherwise Hindi). Latin text doesn't switch away from Hindi or Marathi, because romanized mixing is common.
+- **With Sarvam:** speech-to-text auto-detects the language and that drives the switch.
+
+**A5: Voice adapter**
+- **Server, `server/speech.js`**, built from Sarvam's current API docs:
+  - `POST /text-to-speech` with `api-subscription-key`, `language_code`, model `bulbul:v3` and mp3 output. The base64 `audios[0]` is decoded.
+  - `POST /speech-to-text` as multipart with `file`, model `saaras:v4` and `language_code=unknown` (auto-detect). It returns `{ text, lang }`.
+  - Optional environment settings: `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER`, `SARVAM_TTS_PACE`, `SARVAM_STT_MODEL`, `SARVAM_BASE_URL`.
+  - Routes `/api/speech/tts` and `/api/speech/stt` return 501 without a key, and `/api/state.meta.speech` reports `sarvam` or `browser`.
+- **Browser speech output:** `say()` plays the server's audio when Sarvam is on (a single promise: ended means continue, any error means fall back). Otherwise, or after any failure, it uses `speechSynthesis` for the rest of the session.
+- **Browser speech input:** with Sarvam, `providerListen()` records with MediaRecorder (webm/opus) using a simple loudness detector. It waits up to the 12 s answer window for speech, stops after 1.2 s of quiet or 15 s, sends the audio to `/api/speech/stt`, then follows the detected language. On any failure it falls back to Web Speech.
+- The wake word always uses the browser's recognizer. The mode badge shows "· Sarvam voice".
+
+**Verified**
+- `npm test`: all pass.
+  - Logic: the wake word in every script, including the command after it; language detection for all 6 languages.
+  - Server: speech routes return 501 without a key, `meta.speech` reports browser/sarvam. Against a fake Sarvam server: the TTS request has `api-subscription-key`, `hi-IN`, `bulbul:v3`, `mp3` and UTF-8 text, and the audio is decoded; the STT request is multipart with `saaras:v4`, `language_code=unknown` and `speech.webm`, and returns `{ text, lang: 'hi' }`.
+- **Headless Chrome, wake word and mirroring** (fake recognizer plus fake Claude):
+  1. "Munim ji, what's my account balance?" → answered directly.
+  2. "मुनीम जी" → "Yes sir, what can I do?" → "मेरा बैलेंस कितना है" → Hindi reply; the screen switched to Hindi and the wake listener restarted in `hi-IN`.
+  3. "munim ji how many people still have to pay" → back to English.
+- **Real-time Chrome over the DevTools protocol, with Chrome's fake microphone and a fake Sarvam server:**
+  1. Sarvam speech played.
+  2. Mic tap → 233 KB webm/opus recorded → `/api/speech/stt` → Hindi detected → screen switched → agent's Hindi answer spoken through Sarvam.
+  3. The wake listener restarted in `hi-IN`.
+- Under Chrome's fast-forward test mode, audio playback failed and the browser voice fallback took over cleanly.
+- **Not yet verified:**
+  - **Real Sarvam and Claude keys.**
+  - **A real phone:** Android Chrome beeps each time a recognizer session starts, which may make continuous wake listening noisy. The loudness threshold (0.02) may need tuning in a noisy shop.

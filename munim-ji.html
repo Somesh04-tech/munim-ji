@@ -38,6 +38,7 @@
   h1 { margin: 0; font-size: 1.6rem; color: var(--green-dark); letter-spacing: -0.01em; }
   .tagline { margin: 0; color: var(--muted); font-size: 0.9rem; }
   button { font: inherit; cursor: pointer; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   .chip {
     border: 2px solid var(--line); background: var(--card); color: var(--ink);
     border-radius: 999px; padding: 8px 14px; font-size: 0.9rem; min-height: 44px;
@@ -218,7 +219,10 @@
       <p class="live" id="livePill" hidden><span class="dot"></span><span data-ui="live"></span></p>
       <p class="modebadge" id="modeBadge" hidden></p>
     </div>
-    <button class="chip" id="langChip" hidden></button>
+    <div class="chips">
+      <button class="chip" id="wakeChip" hidden></button>
+      <button class="chip" id="langChip" hidden></button>
+    </div>
   </header>
 
   <!-- Language screen -->
@@ -362,11 +366,16 @@ const LANG = {
       modeAi: 'AI agent',
       modeBasic: 'Basic mode',
       modeLocal: 'Browser only',
+      wakeHint: 'Say “Munim Ji” to ask anything',
+      wakeOn: '👂 Munim Ji: on',
+      wakeOff: '👂 Munim Ji: off',
+      voiceSarvam: 'Sarvam voice',
     },
     cat: { chit: 'Chit fund', personal: 'Personal', other: 'Someone else' },
     say: {
       welcome: 'Namaste, I am Munim Ji. Press Start, and I will speak whenever money comes in.',
       started: 'Munim Ji is on. I will tell you when money comes in.',
+      wakeAck: 'Yes sir, what can I do?',
       announce: (name, amt) => `Sir, ${name} sent you ${amt} rupees. What should I do: chit fund, personal, or for someone else?`,
       reaskCategory: (name, amt) => `${amt} rupees from ${name}. Chit fund, personal, or for someone else?`,
       askWhom: 'Who is this money for?',
@@ -494,11 +503,16 @@ const LANG = {
       modeAi: 'AI एजेंट',
       modeBasic: 'बेसिक मोड',
       modeLocal: 'सिर्फ़ ब्राउज़र',
+      wakeHint: 'कुछ भी पूछने के लिए “मुनीम जी” बोलें',
+      wakeOn: '👂 मुनीम जी: चालू',
+      wakeOff: '👂 मुनीम जी: बंद',
+      voiceSarvam: 'Sarvam आवाज़',
     },
     cat: { chit: 'चिट फंड', personal: 'पर्सनल', other: 'किसी और का' },
     say: {
       welcome: 'नमस्ते, मैं मुनीम जी हूं। शुरू दबाइए, पैसा आते ही मैं बताऊंगा।',
       started: 'मुनीम जी चालू है। पैसा आते ही बताऊंगा।',
+      wakeAck: 'जी सर, बताइए क्या करूं?',
       announce: (name, amt) => `सर, ${name} ने आपको ${amt} रुपये भेजे हैं। यह चिट फंड है, पर्सनल है, या किसी और का?`,
       reaskCategory: (name, amt) => `${name} से ${amt} रुपये। चिट फंड, पर्सनल, या किसी और का?`,
       askWhom: 'यह पैसा किसके लिए है?',
@@ -619,11 +633,16 @@ const LANG = {
       modeAi: 'AI एजंट',
       modeBasic: 'बेसिक मोड',
       modeLocal: 'फक्त ब्राउझर',
+      wakeHint: 'काहीही विचारण्यासाठी “मुनीम जी” म्हणा',
+      wakeOn: '👂 मुनीम जी: चालू',
+      wakeOff: '👂 मुनीम जी: बंद',
+      voiceSarvam: 'Sarvam आवाज',
     },
     cat: { chit: 'भिशी', personal: 'वैयक्तिक', other: 'दुसऱ्यासाठी' },
     say: {
       welcome: 'नमस्कार, मी मुनीम जी. सुरू करा दाबा, पैसे आले की मी सांगेन.',
       started: 'मुनीम जी चालू आहे. पैसे आले की सांगतो.',
+      wakeAck: 'हो साहेब, काय करू?',
       announce: (name, amt) => `साहेब, ${name} यांनी तुम्हाला ${amt} रुपये पाठवले आहेत. हे भिशीचे आहेत, वैयक्तिक आहेत, की दुसऱ्या कोणासाठी?`,
       reaskCategory: (name, amt) => `${name} यांच्याकडून ${amt} रुपये. भिशी, वैयक्तिक, की दुसऱ्या कोणासाठी?`,
       askWhom: 'हे पैसे कोणासाठी आहेत?',
@@ -802,6 +821,37 @@ function normalize(s) {
     .replace(/\s+/g, ' ')
     .trim();
 }
+/** Wake word in any of the six languages (as recognizers usually write it). */
+const WAKE_WORDS = [
+  'munim ji', 'munimji', 'munim jee', 'muneem ji', 'muneem jee', 'muneemji', 'munim g', 'moonim ji', 'munim',
+  'मुनीम जी', 'मुनिम जी', 'मुनीमजी', 'मुनीम',
+  'ಮುನೀಮ್ ಜೀ', 'ಮುನೀಮ್ ಜಿ', 'ಮುನೀಮ್',
+  'முனீம் ஜீ', 'முனீம் ஜி', 'முனீம்',
+  'మునీమ్ జీ', 'మునీమ్ జి', 'మునీమ్',
+].map(w => normalize(w)).sort((a, b) => b.length - a.length);
+
+/** { rest } if the text contains the wake word; rest = what was said after it (the command). */
+function findWake(text) {
+  const n = normalize(text);
+  for (const w of WAKE_WORDS) {
+    const i = (' ' + n + ' ').indexOf(' ' + w + ' ');
+    if (i >= 0) return { rest: n.slice(i + w.length).trim() };
+  }
+  return null;
+}
+
+/** Language of an utterance from its script (and Marathi markers inside Devanagari). */
+function detectLang(text) {
+  const t = String(text);
+  if (/[\u0C80-\u0CFF]/.test(t)) return 'kn';
+  if (/[\u0B80-\u0BFF]/.test(t)) return 'ta';
+  if (/[\u0C00-\u0C7F]/.test(t)) return 'te';
+  if (/[\u0900-\u097F]/.test(t)) {
+    return /(आहे|नाही|काय|किती|कोणी|कोणाला|झाले|पाहिजे|माझ|तुम्ही|साठी|आले|भरले|सांग)/.test(t) ? 'mr' : 'hi';
+  }
+  return 'en';
+}
+
 const hasPhrase = (n, phrase) => (' ' + n + ' ').includes(' ' + normalize(phrase) + ' ');
 const matchAny = (n, list) => list.some(p => hasPhrase(n, p));
 
@@ -1094,6 +1144,10 @@ const app = {
   agentConv: null,        // { history: [{ role, text }], fails } for the current agent conversation
   waLinks: [],            // WhatsApp reminders the agent prepared (owner taps to open, then Send)
   lastMarked: null,
+  wakeEnabled: true,      // listen for "Munim Ji" while idle
+  convLang: null,         // language being spoken when it has no screen translation (kn/ta/te)
+  voice: { tts: 'browser', stt: 'browser', ttsBroken: false, sttBroken: false },
+  audio: null,            // provider speech being played
 };
 const L = () => LANG[app.lang] || LANG.en;
 const $ = id => document.getElementById(id);
@@ -1110,6 +1164,11 @@ function init() {
 
   renderLangGrid();
   $('langChip').onclick = () => act({ type: 'change_language' });
+  $('wakeChip').onclick = () => {
+    app.wakeEnabled = !app.wakeEnabled;
+    renderWakeChip();
+    if (app.wakeEnabled) pump(); else { stopWake(); setStatus(L().ui.tapToSpeak); }
+  };
   $('mic').onclick = onMicTap;
   $('startBtn').onclick = startAssistant;
   initSimulator();
@@ -1153,6 +1212,7 @@ async function refreshState() {
 function applyServerState(st) {
   app.server = st.meta;
   app.balance = st.account.balance;
+  app.voice.tts = app.voice.stt = st.meta.speech === 'sarvam' ? 'sarvam' : 'browser';
   MEMBERS.splice(0, MEMBERS.length, ...st.members.map(m => ({ name: m.name, phone: m.phone, amount: m.due })));
   app.ledger = st.payments.filter(p => p.status === 'assigned').map(p => ({
     id: p.id, date: new Date(p.receivedAt), name: p.from, amount: p.amount, cat: p.category,
@@ -1165,7 +1225,8 @@ function renderMode() {
   const ui = L().ui, b = $('modeBadge');
   b.hidden = false;
   b.className = 'modebadge ' + (!app.server ? 'local' : app.server.mode);
-  b.textContent = !app.server ? ui.modeLocal : aiMode() ? '✨ ' + ui.modeAi : ui.modeBasic;
+  b.textContent = (!app.server ? ui.modeLocal : aiMode() ? '✨ ' + ui.modeAi : ui.modeBasic)
+    + (app.voice.tts === 'sarvam' ? ' · ' + ui.voiceSarvam : '');
   if (app.server && app.server.mode === 'basic') showBanner(ui.basicMode);
   $('simReset').hidden = !app.server;
 }
@@ -1187,13 +1248,14 @@ async function agentTurn(text) {
   setThinking(true);
   let res = null;
   try {
-    res = await api('/api/agent', { event: 'owner_utterance', text, lang: app.lang, history: conv.history.slice(-10), paymentId });
+    res = await api('/api/agent', { event: 'owner_utterance', text, lang: voiceLang(), history: conv.history.slice(-10), paymentId });
   } catch (e) { res = null; }
   setThinking(false);
   if (res && res.mode === 'basic') { app.server.mode = 'basic'; renderMode(); }
   if (!res || res.mode !== 'ai' || !res.reply) { act(interpret(text, app.state, L())); return; }
 
   conv.history.push({ role: 'user', text }, { role: 'assistant', text: res.reply });
+  followLanguage(res.lang);                      // reply (and keep talking) in the owner's language
   let changed = false, marked = false;
   for (const a of res.actions || []) {
     if (a.type === 'ledger_changed') changed = true;
@@ -1249,6 +1311,8 @@ function showLangScreen() {
   $('langChip').hidden = true;
   $('startScreen').hidden = true;
   $('livePill').hidden = true;
+  $('wakeChip').hidden = true;
+  stopWake();
   $('langScreen').hidden = false;
   applyUi();
 }
@@ -1271,6 +1335,13 @@ function showMain() {
   $('livePill').hidden = !app.started;
   $('langChip').hidden = false;
   $('langChip').textContent = '🌐 ' + L().name;
+  renderWakeChip();
+}
+
+function renderWakeChip() {
+  const c = $('wakeChip');
+  c.hidden = !app.started || !SR;
+  c.textContent = app.wakeEnabled ? L().ui.wakeOn : L().ui.wakeOff;
 }
 
 /* ---------- Start: the only tap needed before the assistant runs on its own ---------- */
@@ -1570,8 +1641,11 @@ let pumpTimer = null;
 function pump() {
   clearTimeout(pumpTimer);
   pumpTimer = setTimeout(() => {
-    if (!app.started || $('app').hidden || app.state !== 'idle' || app.speaking || listening || app.thinking || !app.queue.length) return;
-    announce(app.queue.shift());
+    if (app.started && !$('app').hidden && app.state === 'idle' && !app.speaking && !listening && !app.thinking && app.queue.length) {
+      announce(app.queue.shift());
+      return;
+    }
+    startWake();                                 // otherwise wait for "Munim Ji"
   }, 900);
 }
 
@@ -1611,6 +1685,7 @@ function currentQuestion() {
   if (app.state === 'await_remind_confirm') return S.remindConfirm(r.list.length, L().list(r.list.map(m => firstName(m.name))));
   if (app.state === 'reminding') return S.remindStep(r.i + 1, r.list.length, r.list[r.i].name);
   if (app.state === 'await_name_confirm') return S.didYouMean(app.nameCheck.member.name);
+  if (app.state === 'awake') return S.wakeAck;
   if (app.state === 'agent_chat') {
     const h = app.agentConv && app.agentConv.history.filter(x => x.role === 'assistant').pop();
     return h ? h.text : '';
@@ -1631,6 +1706,11 @@ const RULE_STATES = ['await_other_name', 'await_confirm', 'await_name_confirm', 
 function handleUtterance(text, source = 'heard', confidence = null) {
   showTranscript(text, source, false, confidence);
   if (app.missLevel) { app.missLevel = 0; renderChoices(); }
+  if (app.state === 'awake') setState('idle');   // the command after "Munim Ji"
+  if (!aiMode()) {                               // basic mode: follow the language the owner spoke in (by script)
+    const d = detectLang(text);
+    if (d !== 'en' && d !== voiceLang()) followLanguage(d);
+  }
   if (aiMode() && !RULE_STATES.includes(app.state)) { agentTurn(text); return; }
   act(interpret(text, app.state, L()));
 }
@@ -1878,23 +1958,61 @@ function onNothingHeard() {
   }
   // Second miss: stop listening by itself. Retry, the answer buttons and Change language stay on screen.
   app.missCount = 0;
+  if (app.state === 'awake') setState('idle');
   app.missLevel = 2;
   renderChoices();
   say(L().say.stillNotHeard);
 }
 
 /* ---------- Speech output ---------- */
-function pickVoice() {
-  const want = L().speech.toLowerCase();
+function pickVoice(code = speechCode()) {
+  const want = code.toLowerCase();
   const norm = v => v.lang.replace('_', '-').toLowerCase();
   return voices.find(v => norm(v) === want)
       || voices.find(v => norm(v).startsWith(want.split('-')[0] + '-'))
       || null;
 }
 
+/* ---------- Voice adapter ----------
+ * Speech out: Sarvam AI through the server when SPEECH_API_KEY is set there, else the browser's speechSynthesis.
+ * Speech in:  Sarvam AI (records the answer; language auto-detected) when set, else Web Speech recognition.
+ * Any provider failure falls back to the browser for the rest of the session. The wake word always uses
+ * the browser's recognizer (free and continuous).
+ */
+const SPEECH_CODES = { en: 'en-IN', hi: 'hi-IN', mr: 'mr-IN', kn: 'kn-IN', ta: 'ta-IN', te: 'te-IN' };
+const voiceLang = () => app.convLang || app.lang;                 // the language Munim Ji is speaking now
+const speechCode = () => SPEECH_CODES[voiceLang()] || L().speech;
+const useProviderTts = () => app.voice.tts === 'sarvam' && !app.voice.ttsBroken;
+const useProviderStt = () => app.voice.stt === 'sarvam' && !app.voice.sttBroken
+  && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+
+/** Language mirroring: speak, listen and (when translated) show the screen in the owner's language. */
+function followLanguage(code) {
+  if (!code || !SPEECH_CODES[code]) return;
+  if (LANG[code]) {
+    app.convLang = null;
+    if (code === app.lang) return;
+    app.lang = code;
+    document.documentElement.lang = code;
+    try { localStorage.setItem(STORE_KEY, code); } catch (e) {}
+    applyUi();
+    $('langChip').textContent = '🌐 ' + L().name;
+    renderWakeChip();
+    renderChoices();
+  } else {
+    app.convLang = code;                         // e.g. Kannada: spoken, screen stays as chosen
+  }
+}
+
+function stopAudio() {
+  if (app.audio) { try { app.audio.pause(); } catch (e) {} app.audio = null; }
+}
+
 let speakToken = 0;
 function say(text, opts = {}) {
-  stopListening();                    // never keep an old mic session open while the app talks
+  stopListening();                    // never keep a mic session open while the app talks
+  stopWake();
+  stopAudio();
   showReply(text, !!opts.ok);
   const token = ++speakToken;
   app.speaking = true;
@@ -1903,13 +2021,51 @@ function say(text, opts = {}) {
     app.speaking = false;
     setStatus(L().ui.tapToSpeak);
     if (opts.listen) listenWhenQuiet(token);
-    pump();                             // a payment may be waiting
+    pump();                             // a payment may be waiting, or start the wake listener
   };
-  if (!('speechSynthesis' in window)) { after(); return; }
+  setStatus(L().ui.speaking);
+  if (useProviderTts()) {
+    providerSpeak(text, token, after).catch(() => {
+      app.voice.ttsBroken = true;       // use the browser voice from now on
+      if (token === speakToken) browserSpeak(text, after);
+    });
+    return;
+  }
+  browserSpeak(text, after);
+}
 
+/** Speech from the server's provider (Sarvam). Throws on any problem so the caller can fall back. */
+async function providerSpeak(text, token, after) {
+  const r = await fetch('/api/speech/tts', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, lang: voiceLang() }),
+  });
+  if (!r.ok) throw new Error('tts ' + r.status);
+  const blob = await r.blob();
+  if (token !== speakToken) return;     // a newer reply took over while loading
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  app.audio = audio;
+  try {
+    // One outcome only: ends normally → after(); any error → throw, and say() falls back to the browser voice.
+    await new Promise((resolve, reject) => {
+      audio.onended = resolve;
+      audio.onerror = () => reject(new Error('audio error'));
+      audio.play().catch(reject);
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+    if (app.audio === audio) app.audio = null;
+  }
+  if (token === speakToken) after();
+}
+
+function browserSpeak(text, after) {
+  if (!('speechSynthesis' in window)) { after(); return; }
   speechSynthesis.cancel();
-  const v = pickVoice();
-  if (!v && voices.length && !L().speech.startsWith('en')) {
+  const code = speechCode();
+  const v = pickVoice(code);
+  if (!v && voices.length && !code.startsWith('en')) {
     // No voice for this language on this phone: show the words and chime, never speak another language.
     if (!app.noVoiceWarned) { showBanner(L().ui.noVoice); app.noVoiceWarned = true; }
     chime();
@@ -1918,7 +2074,7 @@ function say(text, opts = {}) {
     return;
   }
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = L().speech;
+  u.lang = code;
   if (v) u.voice = v;
   u.rate = 0.95;
   let done = false;
@@ -1927,7 +2083,6 @@ function say(text, opts = {}) {
   u.onerror = finish;
   // Some Chrome builds never fire onend; fall back to a generous estimate.
   const timer = setTimeout(finish, 1500 + text.length * 90);
-  setStatus(L().ui.speaking);
   speechSynthesis.speak(u);
 }
 
@@ -1938,42 +2093,47 @@ const LISTEN_WINDOW_MS = 12000;
 // Below this recognition confidence (0–1) the app asks again instead of acting. 0 means "not reported".
 const MIN_CONFIDENCE = 0.3;
 
-/** Start listening only after the speech engine has really gone quiet, plus a short pause. */
+/** Start listening only after the speech has really finished, plus a short pause. */
 function listenWhenQuiet(token, waited = 0) {
   if (token !== speakToken) return;                 // a newer reply took over
-  const talking = typeof speechSynthesis !== 'undefined' && (speechSynthesis.speaking || speechSynthesis.pending);
+  const talking = (typeof speechSynthesis !== 'undefined' && (speechSynthesis.speaking || speechSynthesis.pending))
+    || (app.audio && !app.audio.paused && !app.audio.ended);
   if (talking && waited < 5000) { setTimeout(() => listenWhenQuiet(token, waited + 100), 100); return; }
   setTimeout(() => { if (token === speakToken) startListening(); }, 350);
 }
+
 function onMicTap() {
   if (listening) { stopListening(); pump(); return; }
   speakToken++;                       // cancel any pending auto-listen
   app.speaking = false;
   if ('speechSynthesis' in window) speechSynthesis.cancel();
+  stopAudio();
+  stopWake();
   app.missCount = 0;
   startListening();
 }
 
+let listenToken = 0;
 function stopListening() {
-  if (rec && listening) {
-    rec.userStopped = true;
-    try { rec.abort(); } catch (e) {}
-    listening = false;
-    $('mic').classList.remove('listening');
-  }
+  listenToken++;                      // cancels a provider recording in progress
+  if (rec && listening) { rec.userStopped = true; try { rec.abort(); } catch (e) {} }
+  if (listening) { listening = false; $('mic').classList.remove('listening'); }
 }
 
 function startListening(fresh = true) {
-  if (!SR || listening) return;
+  stopWake();
+  if (listening) return;
   if (fresh) {
     app.listenUntil = Date.now() + LISTEN_WINDOW_MS;
-    app.sessionLang = app.englishRetry ? 'en-IN' : L().speech;
+    app.sessionLang = app.englishRetry ? 'en-IN' : speechCode();
     app.englishRetry = false;
   }
+  if (useProviderStt()) { providerListen(); return; }
+  if (!SR) return;
   const r = new SR();
   rec = r;
   listening = true;                   // set now, so a second call can't open a parallel session
-  r.lang = app.sessionLang || L().speech;
+  r.lang = app.sessionLang || speechCode();
   r.interimResults = true;
   r.continuous = false;
   r.maxAlternatives = 3;
@@ -2033,6 +2193,132 @@ function startListening(fresh = true) {
   };
   try { r.start(); }
   catch (e) { listening = false; setStatus(L().ui.tapToSpeak); }
+}
+
+/** Provider speech-to-text: record one answer, send it to the server, use the detected language. */
+async function providerListen() {
+  const token = ++listenToken;
+  listening = true;
+  $('mic').classList.add('listening');
+  setStatus(L().ui.listening);
+  let blob = null;
+  try {
+    blob = await recordUtterance(token);
+  } catch (e) {
+    app.voice.sttBroken = true;                  // no recorder or no mic: use the browser recognizer
+    if (token === listenToken) { listening = false; $('mic').classList.remove('listening'); startListening(false); }
+    return;
+  }
+  if (token !== listenToken) return;             // stopped: the app started talking, or the owner tapped
+  listening = false;
+  $('mic').classList.remove('listening');
+  if (!blob) { onNothingHeard(); pump(); return; }
+  setThinking(true);
+  let r = null;
+  try {
+    const res = await fetch('/api/speech/stt', { method: 'POST', headers: { 'Content-Type': blob.type || 'audio/webm' }, body: blob });
+    r = res.ok ? await res.json() : null;
+  } catch (e) { r = null; }
+  setThinking(false);
+  if (!r) app.voice.sttBroken = true;            // next turns use the browser recognizer
+  if (!r || !r.text) { onNothingHeard(); pump(); return; }
+  if (r.lang) followLanguage(r.lang);
+  app.missCount = 0;
+  handleUtterance(r.text, 'heard');
+  pump();
+}
+
+/**
+ * Record from the mic until the owner stops talking: waits up to the answer window for speech to start,
+ * then stops after 1.2 s of quiet (or 15 s). Resolves with an audio Blob, or null if nothing was said.
+ */
+async function recordUtterance(token) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const ctx = audioCtx || (audioCtx = new (window.AudioContext || window.webkitAudioContext)());
+  const src = ctx.createMediaStreamSource(stream);
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  src.connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+  const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  const chunks = [];
+  recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  recorder.start(250);
+  const release = () => { try { src.disconnect(); } catch (e) {} stream.getTracks().forEach(t => t.stop()); };
+
+  return new Promise(resolve => {
+    const started = Date.now();
+    let speaking = false, lastLoud = 0;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      if (token !== listenToken) { clearInterval(timer); try { recorder.stop(); } catch (e) {} release(); resolve(null); return; }
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += v * v;
+      if (Math.sqrt(sum / buf.length) > 0.02) { speaking = true; lastLoud = now; }
+      if (!speaking && now > app.listenUntil) {
+        clearInterval(timer); try { recorder.stop(); } catch (e) {} release(); resolve(null); return;
+      }
+      if (speaking && (now - lastLoud > 1200 || now - started > 15000)) {
+        clearInterval(timer);
+        recorder.onstop = () => { release(); resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' })); };
+        recorder.stop();
+      }
+    }, 100);
+  });
+}
+
+/* ---------- Wake word "Munim Ji" ---------- */
+let wakeRec = null;
+function wakeWanted() {
+  return app.started && app.wakeEnabled && !!SR && !$('app').hidden && app.state === 'idle'
+    && !app.speaking && !app.thinking && !listening && !app.queue.length;
+}
+
+/** Listen continuously (while idle) for "Munim Ji"; restarts itself when Chrome ends the session. */
+function startWake() {
+  if (wakeRec || !wakeWanted()) return;
+  const r = new SR();
+  wakeRec = r;
+  r.lang = speechCode();
+  r.continuous = true;
+  r.interimResults = false;
+  r.maxAlternatives = 3;
+  r.onstart = () => { if (wakeRec === r) setStatus(L().ui.wakeHint); };
+  r.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const res = e.results[i];
+      if (!res.isFinal) continue;
+      for (let k = 0; k < res.length; k++) {             // the wake word may be in any alternative
+        const hit = findWake(res[k].transcript);
+        if (hit) { stopWake(); onWake(hit.rest, res[k].transcript); return; }
+      }
+    }
+  };
+  r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { app.wakeEnabled = false; renderWakeChip(); } };
+  r.onend = () => {
+    if (wakeRec !== r) return;
+    wakeRec = null;
+    setTimeout(startWake, 300);
+  };
+  try { r.start(); } catch (e) { wakeRec = null; }
+}
+
+function stopWake() {
+  const r = wakeRec;
+  if (!r) return;
+  wakeRec = null;
+  try { r.abort(); } catch (e) {}
+}
+
+/** "Munim Ji, what's my balance?" runs the command at once; a bare "Munim Ji" gets "Yes sir, what can I do?". */
+function onWake(rest, heard) {
+  showTranscript(heard, 'heard');
+  app.missCount = 0;
+  if (rest && rest.split(' ').length >= 2) { handleUtterance(rest, 'heard'); return; }
+  setState('awake');
+  say(L().say.wakeAck, { listen: true });
 }
 
 /* =====================================================================
