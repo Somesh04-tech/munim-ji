@@ -4,3 +4,6 @@ tests/
 .obsidian/
 .vercel
 *.md
+node_modules/
+data/
+.env

@@ -1,8 +1,11 @@
-# Munim Ji: static single-page app served by nginx.
-FROM nginx:1.27-alpine
-
-# Replace nginx's default welcome page with the app, so the root URL shows Munim Ji.
-COPY munim-ji.html /usr/share/nginx/html/index.html
-COPY munim-ji.html /usr/share/nginx/html/munim-ji.html
-
-EXPOSE 80
+# Munim Ji: Node server that serves the app and the agent API on port 3000.
+FROM node:22-alpine
+RUN apk add --no-cache tzdata
+WORKDIR /app
+ENV NODE_ENV=production PORT=3000 DATA_DIR=/app/data TZ=Asia/Kolkata
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY server ./server
+COPY munim-ji.html ./
+EXPOSE 3000
+CMD ["node", "server/index.js"]

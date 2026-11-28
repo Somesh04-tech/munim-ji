@@ -1,8 +1,18 @@
 # Start with:  docker compose up --build
 # Then open:   http://localhost:3000
+# No keys are needed to start. Put keys in a .env file (see .env.example) to turn on the AI agent.
 services:
   munim-ji:
     build: .
     ports:
-      - "3000:80"
+      - "3000:3000"
+    environment:
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-claude-opus-5-5}
+      SPEECH_API_KEY: ${SPEECH_API_KEY:-}
+    volumes:
+      - munim-data:/app/data      # the ledger survives restarts
     restart: unless-stopped
+
+volumes:
+  munim-data: {}

@@ -2,6 +2,76 @@
 
 Approved 2026-11-28. Revised the same day: Munim Ji activates by itself when money is credited. Source brief: [[00 BRIEF]].
 
+> **Change of direction (2026-11-28, evening): Munim Ji becomes an agentic background voice assistant.** The plan below this section (steps 1–6) is the rule-based app that already exists. It stays as the **basic mode** fallback and is not deleted.
+
+## Agentic Munim Ji (current plan)
+
+### What it does
+- **A) Proactive:** a credit SMS arrives, and Munim Ji speaks first: *"Sir, Ramesh sent you 5,000 rupees. What should I do: chit fund, personal, or for someone else?"* It then listens to a free-form answer ("chit fund, Ramesh's March installment", "keep it personal", "this is for Suresh"), picks the tool, saves, and confirms in one short line.
+- **B) On call:** the owner says **"Munim Ji"** (wake word), and it answers anything about the business in the owner's language: balance, totals, who hasn't paid, recent payments, reminders.
+
+### Architecture
+
+```
+Browser (munim-ji.html)                     Server (Node/Express, port 3000)
+ ├─ voice in/out (Web Speech, later adapter)  ├─ GET  /api/state   ledger + mode (ai | basic)
+ ├─ Bank simulator (demo only)                ├─ POST /api/sms     classify → store credit
+ ├─ onIncomingSms(text) ──────────────────────┤        (OTP never leaves the regex filter; LLM parse, regex fallback)
+ ├─ owner utterance ──────────────────────────┤ POST /api/agent    { event, text, lang, history, paymentId }
+ │                                            │        → { reply, lang, expect_reply, actions[] }
+ └─ basic-mode rules (no key) ────────────────┤ POST /api/tools/:name   (basic mode writes the same ledger)
+                                              ├─ agent loop: Claude + tool calling
+                                              └─ data/ledger.json  (Docker volume)
+```
+
+- **Agent core:** a manual tool-use loop on the Claude Messages API, through the official `@anthropic-ai/sdk`.
+  - The loop is capped at 6 steps per turn, with a 25 s timeout, so a voice turn can't hang.
+  - **Model:** `LLM_MODEL`, default `claude-opus-5-5` at low effort. Server-side refusal fallback is on.
+  - It ends every turn by calling `reply_to_owner(text, lang, expect_reply)`.
+- **Tools (all backed by the ledger, so numbers are never invented):**
+  - `get_balance()`
+  - `get_total_received(period)`
+  - `list_unpaid(month)`
+  - `mark_payment(id, category, member, for_whom, period, note)`
+  - `add_note(id, text)`
+  - `prepare_whatsapp_reminder(member)`: returns a wa.me link; **the owner taps Send**, and nothing is sent automatically.
+  - `list_recent_payments(n)`
+  - `list_members()`
+- **Ledger:** `data/ledger.json`, holding the account balance, members with their monthly due, and payments. It's written atomically and seeded on first start. A demo-only "Reset demo data" button sits in the simulator.
+- **The SMS is data, not instructions.** OTP messages are dropped by the regex before any model call. The SMS amount is cross-checked against the digits in the SMS, and the regex amount wins if they differ.
+- **Announcement:** the first spoken line uses the language template, so it's instant with no model wait. The agent handles every answer after it.
+- **Failure handling:**
+  - After 2 agent turns without the payment being marked, the tap buttons appear. They also appear after 2 silences, as before.
+  - If an agent call fails (network, timeout or API error), that turn is handled by the rules.
+
+### Hackathon rules (kept)
+- `docker compose up` starts the server on **port 3000**, and the page is the app itself.
+- **No keys needed to start.** Without `LLM_API_KEY` the server reports `mode: "basic"`. The page shows **"AI key not set, using basic mode"**, and the existing rules run against the server ledger.
+- `.env.example` holds placeholders for `LLM_API_KEY`, `LLM_MODEL` and `SPEECH_API_KEY`. The app starts without a `.env` file.
+- **Keys stay server-side** and are never sent to the browser.
+
+### Build order (agentic)
+
+| Step | Scope | Status |
+|---|---|---|
+| A1 | Server: Express app, JSON ledger, tools, `/api/state`, `/api/sms`, `/api/tools`, `/api/reset`; Docker switched to Node | — |
+| A2 | Agent loop with Claude tool calling (`/api/agent`), basic-mode fallback; browser wired to the server (ledger from server, Listening / Thinking / Speaking status, mode banner, agent turns, WhatsApp action cards); English | — |
+| A3 | Wake word "Munim Ji" (continuous listening; मुनीम जी and other scripts) | — |
+| A4 | Language mirroring: reply in the language of each utterance and follow switches. en/hi/mr required; kn/ta/te are stretch goals | — |
+| A5 | Better voice: one STT/TTS adapter (Sarvam AI) with Web Speech fallback when `SPEECH_API_KEY` isn't set | — |
+
+**Stop after A2 works in English**, then do A3, then A4, then A5.
+
+### Speech provider choice (for A5)
+**Sarvam AI.** It's built for Indian languages: speech-to-text and text-to-speech for Hindi, Marathi, Kannada, Tamil and Telugu, plus Indian-English and mixed-language speech. Google Cloud is the alternative, but it needs a GCP project, billing and service-account setup, which is heavier for a 3-day build. The adapter keeps the browser's Web Speech API as the fallback, so the app always works without a key.
+
+### Hosting note
+The **static Vercel link** has no server, so it runs the browser-only version: the rules, with everything kept in the page. The **agentic version runs with Docker** on `localhost:3000`, which is what the judges start. A hosted agentic link would need a Node host with a persistent disk; that's optional.
+
+---
+
+## Rule-based app (steps 1–6, now the basic-mode fallback)
+
 ## Approach
 
 1. **One file:** `munim-ji.html`, written in plain JavaScript. A `LANG` table holds everything the app says or shows, plus yes/no words, category synonyms and command phrases, with one object per language and no logic in it. A small state machine runs the conversation: `idle` → `await_category` → (`await_other_name`) → `await_confirm` → `idle`, plus `await_remind_confirm` → `reminding`.

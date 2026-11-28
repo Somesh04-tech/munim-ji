@@ -1,4 +1,4 @@
-// Run: node tests/logic.test.js
+// Run: node tests/logic.test.cjs
 const fs=require('fs'),vm=require('vm');
 const html=fs.readFileSync(require('path').join(__dirname,'..','munim-ji.html'),'utf8');
 const js=html.match(/<script>([\s\S]*?)<\/script>/)[1];

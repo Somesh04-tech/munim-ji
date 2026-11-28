@@ -6,3 +6,10 @@ tests/
 Dockerfile
 docker-compose.yml
 .dockerignore
+server/
+package.json
+package-lock.json
+node_modules/
+data/
+.env
+.env.example
