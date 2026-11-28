@@ -1,0 +1,6 @@
+.git
+notes/
+tests/
+.obsidian/
+.vercel
+*.md

@@ -50,3 +50,13 @@ Plan: [[01 Plan]]
 - `tests/logic.test.js` (moved into the repo): all checks pass, including the new ones for the export command and CSV escaping.
 - Headless Chrome trace of the scripted flow (2 saves, then "download the sheet"): replies arrive in the right order, with no stray "could not hear".
 - **Not yet verified:** the actual file download on a phone.
+
+## Round 2 submission setup (2026-11-28)
+
+The requirements come from the Build for Bharat Round 2 dashboard: a public repo, `docker-compose.yml` starting the app with one command, the app (not a default page) on the published port, no secret keys, a YouTube video of 3 minutes or less, and a pitch deck PDF. Deadline: **30 Nov, 11:59 pm, one submission only**.
+
+- Added a `Dockerfile` (nginx:1.27-alpine). It copies `munim-ji.html` over nginx's default `index.html`, so `/` shows the app.
+- Added `docker-compose.yml`, which publishes port **3000 → 80**. Run `docker compose up --build`, then open http://localhost:3000.
+- Added `.dockerignore`, and a `README.md` with run steps, a demo flow, the architecture and tests.
+- No keys and no `.env` are needed, so no `.env.example` is required.
+- **Not verified:** Docker isn't installed on this Mac, so the container hasn't been built or run yet.
