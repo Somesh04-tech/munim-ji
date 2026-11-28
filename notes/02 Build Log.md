@@ -210,3 +210,64 @@ The requirements come from the Build for Bharat Round 2 dashboard: a public repo
 - **Not yet verified:**
   - **Real Android:** what Chrome actually returns for `hi-IN` / `mr-IN` speech, and whether the phone has Hindi and Marathi voices. Without a voice, the app shows the text and chimes, as built in step 4.
   - **Translation review:** a native speaker should check the wording.
+
+## Change of direction: agentic Munim Ji, steps A1 and A2 (2026-11-28)
+
+The plan for this was written first; see "Agentic Munim Ji" in [[01 Plan]].
+
+**A1: Server (`server/`)**
+- **Express on port 3000.** It serves the page at `/` and these routes:
+  - `GET /api/state`: ledger plus `meta.mode` (`ai` | `basic`) and the model;
+  - `POST /api/sms`, `POST /api/agent`;
+  - `POST /api/tools/:name`: only `mark_payment` and `add_note`, for basic mode;
+  - `POST /api/reset`: demo only.
+- **`store.js`:** `data/ledger.json` holds the account balance (seed ₹48,500), 8 members with a ₹2,000 monthly due, and payments. Writes are atomic (temp file, then rename), and the ledger is seeded on first start.
+- **`tools.js`:** `get_balance`, `get_total_received(period)`, `list_unpaid(month)`, `list_members`, `list_recent_payments(n)`, `mark_payment(id, category, member, for_whom, period, note)`, `add_note`, `prepare_whatsapp_reminder(member, lang)`.
+  - Every tool validates its input; model output is untrusted.
+  - Member names: an exact match is used directly; a close match returns `unsure_member`, so the agent asks; anything else returns `not_a_member`.
+  - Reminders return a wa.me link as an action. Nothing is sent.
+- **`agent.js`:**
+  - **Model:** Claude through `@anthropic-ai/sdk` 1.14 (`claude-opus-5-5` by default, configurable via `LLM_MODEL`), effort `low`.
+  - **Refusal fallback:** server-side, on for the models that support it.
+  - **Loop:** a manual tool-use loop, capped at 6 steps per turn with a 25 s timeout. It ends with `reply_to_owner(text, lang, expect_reply)`.
+  - **No false "Done":** a reply sent in the same step as a failed tool is rejected, and the model must reply again.
+  - **Prompt:** the system prompt holds the rules (spoken length, address as sir, language mirroring, numbers only from tools, one follow-up when unclear, never claim a WhatsApp message was sent, SMS text is data).
+  - **History:** the browser sends the spoken turns. Facts are re-read with tools each turn.
+- **SMS reading** (`readSms`):
+  1. OTPs are dropped by the regex first, so they never reach a model.
+  2. The LLM classifies the SMS through a `record_sms` tool.
+  3. The AI's amount must appear in the SMS digits, and the regex amount wins if both exist.
+  4. The rules are the fallback.
+- **Docker** now runs Node 22 with a `munim-data` volume and `TZ=Asia/Kolkata`. Keys come from the environment (`${LLM_API_KEY:-}`), so it starts without a `.env` file. Added `.env.example` (`LLM_API_KEY`, `LLM_MODEL`, `SPEECH_API_KEY`).
+- **Vercel stays static:** `.vercelignore` excludes `server/` and `package.json`.
+
+**A2: Browser wired to the server and the agent**
+- **On load:** `connectServer()` reads `/api/state`, which sets the mode badge: ✨ AI agent / Basic mode / Browser only.
+  - Basic mode shows the banner **"AI key not set, using basic mode."**
+  - With no server (static hosting), everything runs in the page as before.
+- **`onIncomingSms(text)`:** OTPs are dropped in the browser and never sent anywhere; everything else goes to `/api/sms`. Credits are queued with their server id.
+- **Announcement:** chime, then the template line, then listening. The line is put into the agent's history so the owner's answer has context.
+- **`agentTurn(text)`:** the owner's speech goes to `/api/agent` with the payment id and recent history, while the mic shows **Thinking…** (amber).
+  - Actions handled: `ledger_changed` refreshes the ledger; `payment_marked` closes the payment; `whatsapp` adds an **Open WhatsApp · Name** button.
+  - `expect_reply` decides whether to listen again. A new `agent_chat` state keeps follow-up questions (e.g. "Shall I prepare reminders?") open.
+  - Any error, or basic mode, means that turn is handled by the rules.
+- **In AI mode the category buttons are hidden.** They appear after 2 agent turns that didn't settle the payment, or after silences.
+- **Basic mode** saves through `/api/tools/mark_payment`. If a chit payer isn't a member, it says so and asks again.
+- **Ledger rows** show whose installment it is and any notes, e.g. "Chit fund · March installment". The pending list counts the member and installment month from the server.
+- **Simulator:** async, with a "(read by AI)" tag and a **Reset demo data** button (server only).
+
+**Verified**
+- `npm test`: both suites pass.
+  - `logic.test.cjs` was renamed because `package.json` is now an ES module package.
+  - `server.test.js` covers the HTTP API in basic mode, every tool, and the agent loop with a scripted fake Claude: marks a payment, no false "Done", balance from the ledger, plain-text and refusal handling, history roles. It also covers LLM SMS reading: OTP never sent, unusual format read, made-up amount rejected, regex amount wins.
+- **End-to-end in headless Chrome** against the real server, with the real SDK talking to a local fake Anthropic API (`ANTHROPIC_BASE_URL`):
+  1. Ramesh's SMS is read by the AI and announced with no click.
+  2. "chit fund, Ramesh's March installment" → ledger shows "Chit fund · March installment".
+  3. Suresh's SMS: "hmm", then "umm…" (buttons appear only after the 2nd), then "this is for anil" → "Someone else (Anil)".
+  4. "what's my account balance?" → "Sir, it's 51,000 rupees."
+  5. "how many people still have to pay…" → 7 people, 14,000 pending, "Shall I prepare WhatsApp reminders?" → "yes" → two Open WhatsApp buttons.
+  6. The OTP is never shown, and "Thinking…" appears on every agent turn.
+- **Basic mode end-to-end:** banner shown, the rules flow saves to the server ledger, and a non-member chit is refused honestly.
+- **Not yet verified:**
+  - **A real Claude run:** needs `LLM_API_KEY`. The fake API checks the plumbing, not the model's judgement.
+  - **Docker:** not installed on this Mac.

@@ -196,6 +196,10 @@
   }
   #mic svg { width: 46px; height: 46px; }
   #mic.listening { background: var(--red); animation: pulse 1.2s infinite; }
+  #mic.thinking { background: var(--saffron); animation: pulse 1.2s infinite; }
+  .modebadge { display: inline-block; margin: 4px 0 0; font-size: .75rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #eef2ff; color: #3730a3; }
+  .modebadge.basic { background: #fff4e5; color: #7a3e00; }
+  .modebadge.local { background: #f3f4f6; color: #4b5563; }
   #mic:disabled { background: #9ca3af; box-shadow: none; }
   @keyframes pulse {
     0% { box-shadow: 0 0 0 0 rgba(194, 65, 12, .5); }
@@ -212,6 +216,7 @@
       <h1>Munim Ji</h1>
       <p class="tagline" data-ui="tagline"></p>
       <p class="live" id="livePill" hidden><span class="dot"></span><span data-ui="live"></span></p>
+      <p class="modebadge" id="modeBadge" hidden></p>
     </div>
     <button class="chip" id="langChip" hidden></button>
   </header>
@@ -282,6 +287,7 @@
   <p>Pretends to be the phone's SMS inbox. Every message goes through <code>onIncomingSms(text)</code>, which a real Android app or bank webhook would call instead.</p>
   <div class="sim-buttons" id="simButtons"></div>
   <button type="button" id="simRandom">Send a random credit</button>
+  <button type="button" id="simReset" hidden>Reset demo data (server ledger)</button>
   <label class="sim-auto"><input type="checkbox" id="simAuto"> Auto-send a message every
     <select id="simEvery"><option value="15">15 s</option><option value="30" selected>30 s</option><option value="60">60 s</option></select>
   </label>
@@ -351,12 +357,17 @@ const LANG = {
       noVoice: 'This phone has no voice for this language, so Munim Ji will show the words and play a chime.',
       retry: '🎤 Say it again',
       changeLanguage: '🌐 Change language',
+      thinking: 'Thinking…',
+      basicMode: 'AI key not set, using basic mode.',
+      modeAi: 'AI agent',
+      modeBasic: 'Basic mode',
+      modeLocal: 'Browser only',
     },
     cat: { chit: 'Chit fund', personal: 'Personal', other: 'Someone else' },
     say: {
       welcome: 'Namaste, I am Munim Ji. Press Start, and I will speak whenever money comes in.',
       started: 'Munim Ji is on. I will tell you when money comes in.',
-      announce: (name, amt) => `Sir, ${name} sent you ${amt} rupees. Is this chit fund, personal, or for someone else?`,
+      announce: (name, amt) => `Sir, ${name} sent you ${amt} rupees. What should I do: chit fund, personal, or for someone else?`,
       reaskCategory: (name, amt) => `${amt} rupees from ${name}. Chit fund, personal, or for someone else?`,
       askWhom: 'Who is this money for?',
       catText: { chit: 'chit fund', personal: 'personal', other: who => (who ? `money for ${who}` : 'money for someone else') },
@@ -478,6 +489,11 @@ const LANG = {
       noVoice: 'इस फ़ोन में हिंदी आवाज़ नहीं है, इसलिए मुनीम जी शब्द दिखाएंगे और घंटी बजाएंगे।',
       retry: '🎤 फिर से बोलें',
       changeLanguage: '🌐 भाषा बदलें',
+      thinking: 'सोच रहा हूं…',
+      basicMode: 'AI key सेट नहीं है, बेसिक मोड चल रहा है।',
+      modeAi: 'AI एजेंट',
+      modeBasic: 'बेसिक मोड',
+      modeLocal: 'सिर्फ़ ब्राउज़र',
     },
     cat: { chit: 'चिट फंड', personal: 'पर्सनल', other: 'किसी और का' },
     say: {
@@ -598,6 +614,11 @@ const LANG = {
       noVoice: 'या फोनमध्ये मराठी आवाज नाही, म्हणून मुनीम जी शब्द दाखवतील आणि घंटी वाजवतील.',
       retry: '🎤 पुन्हा बोला',
       changeLanguage: '🌐 भाषा बदला',
+      thinking: 'विचार करतोय…',
+      basicMode: 'AI key सेट नाही, बेसिक मोड वापरत आहे.',
+      modeAi: 'AI एजंट',
+      modeBasic: 'बेसिक मोड',
+      modeLocal: 'फक्त ब्राउझर',
     },
     cat: { chit: 'भिशी', personal: 'वैयक्तिक', other: 'दुसऱ्यासाठी' },
     say: {
@@ -1007,9 +1028,14 @@ Object.keys(LANG).filter(k => k !== 'en').forEach(k => prepareLang(LANG[k], LANG
 const sameMonth = (d, now) => d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
 const nameKey = s => normalize(s).replace(/\s/g, '');
 
+const monthOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+/** A chit row counts for a member and month: the member whose installment it is (or the payer), in its installment month. */
+const chitCounts = (r, m, now) => r.cat === 'chit'
+  && (r.period ? r.period === monthOf(now) : sameMonth(r.date, now))
+  && nameKey(r.member || r.name) === nameKey(m.name);
+
 function pendingMembers(ledger, members, now) {
-  return members.filter(m => !ledger.some(r =>
-    r.cat === 'chit' && sameMonth(r.date, now) && nameKey(r.name) === nameKey(m.name)));
+  return members.filter(m => !ledger.some(r => chitCounts(r, m, now)));
 }
 
 function computeTotals(ledger, now) {
@@ -1062,6 +1088,12 @@ const app = {
   remind: null,           // { list, i, opened, skipped } while sending reminders
   reminded: new Set(),    // member names reminded this session
   missCount: 0,
+  server: null,           // null = browser only; { mode: 'ai' | 'basic', model } when the Munim Ji server is there
+  balance: null,
+  thinking: false,
+  agentConv: null,        // { history: [{ role, text }], fails } for the current agent conversation
+  waLinks: [],            // WhatsApp reminders the agent prepared (owner taps to open, then Send)
+  lastMarked: null,
 };
 const L = () => LANG[app.lang] || LANG.en;
 const $ = id => document.getElementById(id);
@@ -1094,6 +1126,98 @@ function init() {
   try { saved = localStorage.getItem(STORE_KEY); } catch (e) {}
   if (saved && LANG[saved]) chooseLanguage(saved, false);
   else showLangScreen();
+  connectServer();
+}
+
+/* ---------- Server connection (agentic mode) ---------- */
+// With the Munim Ji server (Docker / npm start): ledger, SMS reading and the agent live there.
+// Without it (static hosting): everything runs in this page with the rules, as before.
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+const aiMode = () => !!(app.server && app.server.mode === 'ai');
+
+async function connectServer() {
+  try { applyServerState(await api('/api/state')); } catch (e) { app.server = null; }
+  renderMode();
+}
+
+async function refreshState() {
+  if (!app.server) return;
+  try { applyServerState(await api('/api/state')); } catch (e) { /* keep what we have */ }
+}
+
+function applyServerState(st) {
+  app.server = st.meta;
+  app.balance = st.account.balance;
+  MEMBERS.splice(0, MEMBERS.length, ...st.members.map(m => ({ name: m.name, phone: m.phone, amount: m.due })));
+  app.ledger = st.payments.filter(p => p.status === 'assigned').map(p => ({
+    id: p.id, date: new Date(p.receivedAt), name: p.from, amount: p.amount, cat: p.category,
+    member: p.member, forWhom: p.forWhom, period: p.period, note: (p.notes || []).join('; '), sms: p.sms,
+  }));
+  renderLedger(app.lastMarked);
+}
+
+function renderMode() {
+  const ui = L().ui, b = $('modeBadge');
+  b.hidden = false;
+  b.className = 'modebadge ' + (!app.server ? 'local' : app.server.mode);
+  b.textContent = !app.server ? ui.modeLocal : aiMode() ? '✨ ' + ui.modeAi : ui.modeBasic;
+  if (app.server && app.server.mode === 'basic') showBanner(ui.basicMode);
+  $('simReset').hidden = !app.server;
+}
+
+function setThinking(on) {
+  app.thinking = on;
+  $('mic').classList.toggle('thinking', on);
+  setStatus(on ? L().ui.thinking : L().ui.tapToSpeak);
+}
+
+/**
+ * One owner turn handled by the agent on the server. Falls back to the rules for this turn
+ * if the server is in basic mode or the agent is unavailable.
+ */
+async function agentTurn(text) {
+  if (app.thinking) return;
+  const conv = app.agentConv || (app.agentConv = { history: [], fails: 0 });
+  const paymentId = app.pending && app.pending.id || null;
+  setThinking(true);
+  let res = null;
+  try {
+    res = await api('/api/agent', { event: 'owner_utterance', text, lang: app.lang, history: conv.history.slice(-10), paymentId });
+  } catch (e) { res = null; }
+  setThinking(false);
+  if (res && res.mode === 'basic') { app.server.mode = 'basic'; renderMode(); }
+  if (!res || res.mode !== 'ai' || !res.reply) { act(interpret(text, app.state, L())); return; }
+
+  conv.history.push({ role: 'user', text }, { role: 'assistant', text: res.reply });
+  let changed = false, marked = false;
+  for (const a of res.actions || []) {
+    if (a.type === 'ledger_changed') changed = true;
+    if (a.type === 'payment_marked') { app.lastMarked = a.id; if (app.pending && a.id === app.pending.id) marked = true; }
+    if (a.type === 'whatsapp' && !app.waLinks.some(w => w.member === a.member)) app.waLinks.push(a);
+  }
+  if (changed) await refreshState();
+
+  if (marked) {                                  // payment handled: back to waiting for money
+    app.agentConv = null;
+    setState('idle');
+    say(res.reply, { ok: true });
+    return;
+  }
+  if (app.pending) {                             // still about the waiting payment
+    if (res.expect_reply) conv.fails++;          // after 2 unclear turns the tap buttons appear
+    renderChoices();
+    say(res.reply, { listen: res.expect_reply });
+    return;
+  }
+  if (res.expect_reply) { if (app.state === 'idle') setState('agent_chat'); }
+  else if (app.state === 'agent_chat') { app.agentConv = null; setState('idle'); }
+  renderChoices();
+  say(res.reply, { listen: !!res.expect_reply });
 }
 
 /* ---------- Language screen ---------- */
@@ -1202,6 +1326,7 @@ function applyUi() {
   $('testInput').placeholder = ui.testPlaceholder;
   setStatus(ui.tapToSpeak);
   renderLedger();
+  renderMode();
 }
 
 /* ---------- Display ---------- */
@@ -1255,7 +1380,23 @@ function renderChoices() {
     box.appendChild(b);
   };
   const Lx = L();
-  if (app.state === 'await_category') {
+  // Reminders the agent prepared: one tap opens WhatsApp with the message filled in; the owner taps Send.
+  if (app.waLinks.length && app.state !== 'reminding') {
+    app.waLinks.forEach(w => {
+      const a = document.createElement('a');
+      a.className = 'choice wa';
+      a.href = w.link; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = Lx.ui.openWhatsApp(w.member);
+      a.onclick = () => {
+        app.reminded.add(w.member);
+        setTimeout(() => { app.waLinks = app.waLinks.filter(x => x !== w); renderChoices(); renderMembers(); }, 400);
+      };
+      box.appendChild(a);
+    });
+  }
+  // In AI mode the owner answers freely; the buttons appear after 2 unclear turns or after silences.
+  const agentAsking = aiMode() && !app.missLevel && (!app.agentConv || app.agentConv.fails < 2);
+  if (app.state === 'await_category' && !agentAsking) {
     add(Lx.cat.chit, '', { type: 'category', cat: 'chit' });
     add(Lx.cat.personal, '', { type: 'category', cat: 'personal' });
     add(Lx.cat.other, '', { type: 'category', cat: 'other', forWhom: null });
@@ -1328,7 +1469,10 @@ function nextReminder() {
 
 function catLabel(r) {
   const Lx = L();
-  return r.cat === 'other' && r.forWhom ? `${Lx.cat.other} (${r.forWhom})` : Lx.cat[r.cat];
+  let t = r.cat === 'other' && r.forWhom ? `${Lx.cat.other} (${r.forWhom})`
+        : r.cat === 'chit' && r.member && r.member !== r.name ? `${Lx.cat.chit} (${r.member})`
+        : Lx.cat[r.cat];
+  return r.note ? `${t} · ${r.note}` : t;
 }
 
 function renderLedger(newId = null) {
@@ -1345,6 +1489,7 @@ function renderLedger(newId = null) {
     ];
     cells.forEach((v, i) => {
       const td = document.createElement('td');
+      if (i === 3) td.style.whiteSpace = 'normal';
       if (i === 2) td.className = 'amt';
       td.textContent = v;
       tr.appendChild(td);
@@ -1394,8 +1539,21 @@ function downloadCsv() {
  * (reading SMS with permission) or a bank/UPI webhook can call it instead.
  * Never shows OTPs, debits or anything that isn't a readable credit.
  */
-function onIncomingSms(text) {
+async function onIncomingSms(text) {
   const c = classifySms(text);
+  if (c.reason === 'otp') return c;               // OTPs never leave the phone
+  if (app.server) {
+    let r = null;
+    try { r = await api('/api/sms', { text }); } catch (e) { r = null; }
+    if (r) {
+      if (r.kind !== 'credit') return r;
+      const busy = !app.started || app.state !== 'idle' || app.speaking || listening || app.thinking || app.queue.length > 0;
+      app.queue.push({ raw: text, amount: r.payment.amount, name: r.payment.from, id: r.payment.id });
+      renderPayment();
+      pump();
+      return { kind: 'credit', amount: r.payment.amount, name: r.payment.from, busy, via: r.via };
+    }
+  }
   if (c.kind !== 'credit') return c;
   if (app.seenSms.has(text)) return { kind: 'ignored', reason: 'duplicate' };
   app.seenSms.add(text);
@@ -1412,19 +1570,22 @@ let pumpTimer = null;
 function pump() {
   clearTimeout(pumpTimer);
   pumpTimer = setTimeout(() => {
-    if (!app.started || $('app').hidden || app.state !== 'idle' || app.speaking || listening || !app.queue.length) return;
+    if (!app.started || $('app').hidden || app.state !== 'idle' || app.speaking || listening || app.thinking || !app.queue.length) return;
     announce(app.queue.shift());
   }, 900);
 }
 
 function announce(sms) {
-  app.pending = { raw: sms.raw, amount: sms.amount, name: sms.name, cat: null, forWhom: null };
+  app.pending = { raw: sms.raw, amount: sms.amount, name: sms.name, id: sms.id || null, cat: null, forWhom: null };
   app.missCount = 0;
+  const line = L().say.announce(sms.name, fmt(sms.amount));
+  // The agent sees the announcement as its own first line, so the owner's answer has context.
+  app.agentConv = { history: [{ role: 'assistant', text: line }], fails: 0 };
   setState('await_category');
   chime();
   setTimeout(() => {
     if (app.pending && app.pending.raw === sms.raw && app.state === 'await_category') {
-      say(L().say.announce(sms.name, fmt(sms.amount)), { listen: true });
+      say(line, { listen: true });
     }
   }, 500);
 }
@@ -1450,6 +1611,10 @@ function currentQuestion() {
   if (app.state === 'await_remind_confirm') return S.remindConfirm(r.list.length, L().list(r.list.map(m => firstName(m.name))));
   if (app.state === 'reminding') return S.remindStep(r.i + 1, r.list.length, r.list[r.i].name);
   if (app.state === 'await_name_confirm') return S.didYouMean(app.nameCheck.member.name);
+  if (app.state === 'agent_chat') {
+    const h = app.agentConv && app.agentConv.history.filter(x => x.role === 'assistant').pop();
+    return h ? h.text : '';
+  }
   if (!p) return '';
   if (app.state === 'await_category') return S.reaskCategory(p.name, fmt(p.amount));
   if (app.state === 'await_other_name') return S.askWhom;
@@ -1460,9 +1625,13 @@ function currentQuestion() {
 function inFlow() { return app.state !== 'idle'; }
 function withReprompt(text) { return inFlow() ? text + ' ' + currentQuestion() : text; }
 
+// States where the rules are driving (tap-button or fallback flows); everything else goes to the agent in AI mode.
+const RULE_STATES = ['await_other_name', 'await_confirm', 'await_name_confirm', 'await_remind_confirm', 'reminding'];
+
 function handleUtterance(text, source = 'heard', confidence = null) {
   showTranscript(text, source, false, confidence);
   if (app.missLevel) { app.missLevel = 0; renderChoices(); }
+  if (aiMode() && !RULE_STATES.includes(app.state)) { agentTurn(text); return; }
   act(interpret(text, app.state, L()));
 }
 
@@ -1470,7 +1639,7 @@ function handleUtterance(text, source = 'heard', confidence = null) {
 function memberStatusText(m) {
   const S = L().say, now = new Date();
   const paid = app.ledger
-    .filter(r => r.cat === 'chit' && sameMonth(r.date, now) && nameKey(r.name) === nameKey(m.name))
+    .filter(r => chitCounts(r, m, now))
     .reduce((sum, r) => sum + r.amount, 0);
   return paid ? S.memberPaid(m.name, fmt(paid)) : S.memberNotPaid(m.name);
 }
@@ -1657,8 +1826,34 @@ function act(intent) {
   }
 }
 
-function saveEntry() {
+async function saveEntry() {
   const p = app.pending;
+  if (app.server && p.id) {
+    let res = null;
+    try {
+      res = await api('/api/tools/mark_payment', {
+        id: p.id, category: p.cat,
+        member: p.cat === 'chit' ? p.name : undefined,
+        for_whom: p.cat === 'other' ? p.forWhom : undefined,
+      });
+    } catch (e) { res = null; }
+    const r = res && res.result;
+    if (r && r.ok) {
+      const text = L().say.saved(fmt(p.amount), p.name, catText(p));
+      app.lastMarked = p.id;
+      setState('idle');
+      await refreshState();
+      say(text, { ok: true });
+      return;
+    }
+    if (r && (r.error === 'not_a_member' || r.error === 'unsure_member')) {
+      // A chit installment must belong to a member: ask again.
+      p.cat = null; p.forWhom = null;
+      setState('await_category');
+      say(L().say.notAMember(p.name) + ' ' + currentQuestion(), { listen: true });
+      return;
+    }
+  }
   const row = {
     id: Date.now(), date: new Date(), name: p.name, amount: p.amount,
     cat: p.cat, forWhom: p.forWhom, sms: p.raw,
@@ -1863,6 +2058,16 @@ function initSimulator() {
     box.appendChild(b);
   });
   $('simRandom').onclick = () => simSend(randomCreditSms());
+  $('simReset').onclick = async () => {
+    try { await api('/api/reset', {}); } catch (e) { return; }
+    app.queue = []; app.waLinks = []; app.agentConv = null; app.reminded.clear(); app.lastMarked = null;
+    setState('idle');
+    await refreshState();
+    const li = document.createElement('li');
+    li.className = 'ok';
+    li.textContent = '↺ Demo data reset';
+    $('simLog').prepend(li);
+  };
   const restart = () => {
     clearInterval(simTimer);
     simTimer = $('simAuto').checked ? setInterval(simAutoSend, Number($('simEvery').value) * 1000) : null;
@@ -1876,8 +2081,8 @@ function simAutoSend() {
   simSend(Math.random() < 0.7 ? randomCreditSms() : noise[Math.floor(Math.random() * noise.length)].text);
 }
 
-function simSend(text) {
-  const r = onIncomingSms(text);
+async function simSend(text) {
+  const r = await onIncomingSms(text);
   let outcome;
   if (r.kind === 'credit') {
     outcome = !app.started ? 'waiting: press Start Munim Ji'
@@ -1886,6 +2091,7 @@ function simSend(text) {
   } else {
     outcome = SIM_REASONS[r.reason] || 'ignored';
   }
+  if (r.via === 'ai') outcome += ' (read by AI)';
   const li = document.createElement('li');
   li.className = r.kind === 'credit' ? 'ok' : 'ign';
   const o = document.createElement('div');
