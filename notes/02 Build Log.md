@@ -115,3 +115,29 @@ The requirements come from the Build for Bharat Round 2 dashboard: a public repo
   5. The owner's screen never contains "OTP".
 - Screenshots at desktop width (simulator beside the app) and phone width (start screen).
 - **Not yet verified:** real-phone behaviour of the auto-announcement and auto-listen with no tap after Start. Browsers can differ here.
+
+## Fix: "I could not hear that" repeating right after the announcement (2026-11-28)
+
+**Reported:** after Munim Ji announced a payment, it didn't wait for an answer. It kept saying "Sorry, I could not hear that" again and again.
+
+**Causes**
+1. **Silence window too short:** Chrome ends a recognition session after a few seconds of silence (often about 3 s on Android). Every such ending was treated as a miss.
+2. **Mic opened too early:** it opened as soon as the speech engine reported it had finished. On Android that often comes before the voice has actually stopped, so the session ended at once.
+3. **Wrong errors counted as misses:** `network` and `audio-capture` errors went down the same "could not hear" path.
+4. **Partial words discarded:** words Chrome heard but never finalised were thrown away.
+
+**Fix**
+- **12-second answer window** (`LISTEN_WINDOW_MS`): silent session endings inside it quietly restart listening. "I could not hear that" is said only when the whole window passes in silence.
+- **`listenWhenQuiet()`:** opens the mic only after the speech engine has really finished (`speaking` and `pending` are false), plus 350 ms.
+- **Misses:**
+  - First miss: "I could not hear that, please say it again", then the question again, then listen.
+  - Second miss: "I still could not hear you. Tap the mic or a button when you are ready." Auto-listening then stops, and the tap buttons stay on screen.
+- **Errors:** `network` and `audio-capture` show a clear one-time banner ("needs internet" / "no microphone found") and open test mode instead of looping.
+- **Partial words:** used when there is no final result.
+- **No overlap:** a silent restart never starts while a new reply is being spoken.
+
+**Verified:** headless Chrome with a fake recognizer that ends every session after 3 s of silence, as Android does.
+- **Scenario A, no answer:** 4 quiet sessions (~12 s), one "could not hear" plus the question again, 4 more sessions, then "still could not hear you, tap the mic". Then it stops; 8 sessions in total and no loop.
+- **Scenario B, 6 s pause then "chit fund", then "haan":** recognised normally and the payment was saved.
+- `tests/logic.test.js`: all checks pass.
+- **Not yet verified on a real Android phone:** please test.

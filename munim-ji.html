@@ -344,6 +344,8 @@ const LANG = {
       yes: 'Yes', no: 'No',
       noRecognition: 'This browser cannot listen. Please use Chrome, or type in the box below.',
       micBlocked: 'The microphone is blocked. Allow it in browser settings, or type in the box below.',
+      noMic: 'No microphone was found. Check the mic, or type in the box below.',
+      netError: 'Speech recognition needs internet. Check the connection, or type in the box below.',
     },
     cat: { chit: 'Chit fund', personal: 'Personal', other: 'Someone else' },
     say: {
@@ -367,6 +369,7 @@ const LANG = {
       noTotals: 'No payments recorded yet this month.',
       help: 'I can help with payments, who has not paid, reminders and totals.',
       notHeard: 'I could not hear that, please say it again.',
+      stillNotHeard: 'I still could not hear you. Tap the mic or a button when you are ready.',
       chooseLanguage: 'Please choose your language.',
       exported: n => `Downloaded the ledger with ${n} ${n === 1 ? 'entry' : 'entries'}.`,
       nothingToExport: 'The ledger is empty, nothing to download yet.',
@@ -638,6 +641,7 @@ const app = {
   queue: [],              // credits waiting to be announced: { raw, amount, name }
   seenSms: new Set(),     // ignore the same SMS twice
   speaking: false,
+  listenUntil: 0,         // keep re-listening quietly until this time (ms)
   remind: null,           // { list, i, opened, skipped } while sending reminders
   reminded: new Set(),    // member names reminded this session
   missCount: 0,
@@ -1155,9 +1159,14 @@ function saveEntry() {
 
 function onNothingHeard() {
   app.missCount++;
-  // Retry automatically once; after that wait for a tap. (Full fallbacks come in a later step.)
-  say(withReprompt(L().say.notHeard), { listen: inFlow() && app.missCount < 2 });
-  if (app.missCount >= 2) app.missCount = 0;
+  if (app.missCount < 2) {
+    // First miss: ask again and listen again.
+    say(withReprompt(L().say.notHeard), { listen: inFlow() });
+    return;
+  }
+  // Second miss: stop listening by itself. The mic and the answer buttons stay on screen.
+  app.missCount = 0;
+  say(L().say.stillNotHeard);
 }
 
 /* ---------- Speech output ---------- */
@@ -1179,7 +1188,7 @@ function say(text, opts = {}) {
     if (token !== speakToken) return;   // a newer reply took over
     app.speaking = false;
     setStatus(L().ui.tapToSpeak);
-    if (opts.listen) startListening();
+    if (opts.listen) listenWhenQuiet(token);
     pump();                             // a payment may be waiting
   };
   if (!('speechSynthesis' in window)) { after(); return; }
@@ -1201,6 +1210,17 @@ function say(text, opts = {}) {
 }
 
 /* ---------- Speech input ---------- */
+// How long the owner gets to start answering. Chrome ends a session after a few seconds
+// of silence (on Android often ~3 s), so silent endings inside this window restart quietly.
+const LISTEN_WINDOW_MS = 12000;
+
+/** Start listening only after the speech engine has really gone quiet, plus a short pause. */
+function listenWhenQuiet(token, waited = 0) {
+  if (token !== speakToken) return;                 // a newer reply took over
+  const talking = typeof speechSynthesis !== 'undefined' && (speechSynthesis.speaking || speechSynthesis.pending);
+  if (talking && waited < 5000) { setTimeout(() => listenWhenQuiet(token, waited + 100), 100); return; }
+  setTimeout(() => { if (token === speakToken) startListening(); }, 350);
+}
 function onMicTap() {
   if (listening) { stopListening(); pump(); return; }
   speakToken++;                       // cancel any pending auto-listen
@@ -1219,8 +1239,9 @@ function stopListening() {
   }
 }
 
-function startListening() {
+function startListening(fresh = true) {
   if (!SR || listening) return;
+  if (fresh) app.listenUntil = Date.now() + LISTEN_WINDOW_MS;
   const r = new SR();
   rec = r;
   listening = true;                   // set now, so a second call can't open a parallel session
@@ -1230,6 +1251,7 @@ function startListening() {
   r.maxAlternatives = 3;
   r.finalText = null;
   r.finalConf = null;
+  r.interimText = '';
   r.errorType = null;
 
   r.onstart = () => { $('mic').classList.add('listening'); setStatus(L().ui.listening); };
@@ -1240,12 +1262,14 @@ function startListening() {
       if (res.isFinal) { r.finalText = res[0].transcript; r.finalConf = res[0].confidence; }
       else interim += res[0].transcript;
     }
+    if (interim) r.interimText = interim;
     if (interim && !r.finalText) showTranscript(interim, 'heard', true);
   };
   r.onerror = e => {
     r.errorType = e.error;
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-      showBanner(L().ui.micBlocked);
+    const banner = { 'not-allowed': 'micBlocked', 'service-not-allowed': 'micBlocked', 'audio-capture': 'noMic', 'network': 'netError' }[e.error];
+    if (banner) {
+      showBanner(L().ui[banner]);
       $('testMode').open = true;
     }
   };
@@ -1255,13 +1279,22 @@ function startListening() {
     listening = false;
     $('mic').classList.remove('listening');
     setStatus(L().ui.tapToSpeak);
-    if (r.userStopped || r.errorType === 'not-allowed' || r.errorType === 'service-not-allowed') return;
-    if (r.finalText && r.finalText.trim()) {
+    if (r.userStopped) return;
+    // Mic or network problems: the banner explains; don't loop "could not hear".
+    if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(r.errorType)) return;
+
+    const heard = (r.finalText || r.interimText || '').trim();   // use partial words if Chrome never finalised them
+    if (heard) {
       app.missCount = 0;
-      handleUtterance(r.finalText, 'heard', r.finalConf);
-    } else {
-      onNothingHeard();
+      handleUtterance(heard, 'heard', r.finalText ? r.finalConf : null);
+      return;
     }
+    // Silence: keep listening quietly until the answer window is over.
+    if ((!r.errorType || r.errorType === 'no-speech') && Date.now() < app.listenUntil) {
+      setTimeout(() => { if (!listening && !app.speaking && rec === r) startListening(false); }, 150);
+      return;
+    }
+    onNothingHeard();
   };
   try { r.start(); }
   catch (e) { listening = false; setStatus(L().ui.tapToSpeak); }
