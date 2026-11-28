@@ -5,7 +5,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { load, reset, dataFile } from './store.js';
 import { addCredit, runTool, list_unpaid, get_balance } from './tools.js';
-import { aiEnabled, runAgent, readSms, MODEL } from './agent.js';
+import { aiEnabled, runAgent, readSms, modelName } from './agent.js';
+import { provider } from './llm.js';
 import { LANGS } from './i18n.js';
 import { speechEnabled, speechProvider, synthesize, transcribe } from './speech.js';
 
@@ -21,7 +22,7 @@ export function createApp() {
   app.get('/api/state', (req, res) => {
     const db = load();
     res.json({
-      meta: { mode: mode(), model: aiEnabled() ? MODEL : null, speech: speechProvider() },
+      meta: { mode: mode(), provider: aiEnabled() ? provider() : null, model: aiEnabled() ? modelName() : null, speech: speechProvider() },
       account: get_balance(),
       members: db.members.map(m => ({ name: m.name, phone: m.phone, due: m.due })),
       payments: db.payments,
@@ -103,7 +104,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const port = Number(process.env.PORT) || 3000;
   load();
   createApp().listen(port, () => {
-    console.log(`Munim Ji on http://localhost:${port}  (mode: ${aiEnabled() ? 'ai, model ' + MODEL : 'basic: AI key not set'}; voice: ${speechProvider()})`);
+    console.log(`Munim Ji on http://localhost:${port}  (mode: ${aiEnabled() ? `ai, ${provider()} ${modelName()}` : 'basic: AI key not set'}; voice: ${speechProvider()})`);
     console.log(`Ledger: ${dataFile()}`);
   });
 }

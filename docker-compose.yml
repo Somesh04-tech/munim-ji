@@ -7,8 +7,10 @@ services:
     ports:
       - "3000:3000"
     environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      LLM_MODEL: ${LLM_MODEL:-claude-opus-5-5}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
       SPEECH_API_KEY: ${SPEECH_API_KEY:-}
       SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v3}
       SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-}

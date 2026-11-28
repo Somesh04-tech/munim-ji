@@ -315,3 +315,40 @@ The user asked for skeletons of all three voice parts first; the API keys will b
 - **Not yet verified:**
   - **Real Sarvam and Claude keys.**
   - **A real phone:** Android Chrome beeps each time a recognizer session starts, which may make continuous wake listening noisy. The loudness threshold (0.02) may need tuning in a noisy shop.
+
+## A6: Any LLM provider (2026-11-28)
+
+**Why:** the user has no Anthropic key, and asked whether another model's API key can be used.
+
+**Built: `server/llm.js`**
+- **`LLM_PROVIDER`** picks the provider:
+
+  | Value | Default model | Notes |
+  |---|---|---|
+  | `anthropic` (default) | `claude-opus-5-5` | Official SDK |
+  | `gemini` | `gemini-3.8-flash` | Free key from AI Studio; OpenAI-compatible endpoint `generativelanguage.googleapis.com/v1beta/openai` |
+  | `groq` | `openai/gpt-oss-120b` | Llama 3.3 70B is now enterprise-only on Groq |
+  | `openrouter` | — | Set `LLM_MODEL` |
+  | `openai` | — | |
+  | `ollama` | `qwen3` | No key needed |
+
+  Model IDs and endpoints were checked against the Google and Groq docs on 2026-11-28. `LLM_MODEL` overrides the default and `LLM_BASE_URL` sets a custom endpoint.
+- **The adapter** turns the agent's request into chat completions and back:
+  - system message, then tools as `function`s with `tool_choice: auto`;
+  - `tool_use` blocks become `tool_calls`, and `tool_result` blocks become `role: tool` messages (errors marked `ERROR:`);
+  - the response becomes `tool_use`/`text` blocks with a matching `stop_reason`.
+
+  `agent.js` and the tools are unchanged. The refusal fallback is still sent only for Claude models.
+- **Model defaults:** `.env`, `.env.example` and `docker-compose.yml` no longer default `LLM_MODEL` to a Claude ID, so each provider uses its own default. The local `.env` is set to `LLM_PROVIDER=gemini` with an empty key.
+
+**Verified**
+- `npm test`: all pass.
+  - The agent runs over a fake OpenAI-compatible server: `get_balance`, then the result, then `reply_to_owner`.
+  - The request carries the system message, function tools, `tool_choice` and Bearer auth, and the call/result IDs round-trip.
+  - Preset selection works, Ollama needs no key, and an unknown provider falls back to anthropic.
+- **Server start-up line:**
+  - gemini with no key → basic mode;
+  - gemini with a key → `ai, gemini gemini-3.8-flash`;
+  - groq → `openai/gpt-oss-120b`;
+  - ollama → `qwen3` with no key.
+- **Not yet verified:** a real Gemini or Groq key. Smaller or free models may follow the tool rules less reliably than Claude; the ledger tools still validate every call.

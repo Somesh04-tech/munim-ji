@@ -58,6 +58,7 @@ Browser (munim-ji.html)                     Server (Node/Express, port 3000)
 | A2 | Agent loop with Claude tool calling (`/api/agent`), basic-mode fallback; browser wired to the server (ledger from server, Listening / Thinking / Speaking status, mode banner, agent turns, WhatsApp action cards); English | Done (tested with a fake Claude API; needs a real-key run) |
 | A3 | Wake word "Munim Ji" (continuous listening; मुनीम जी and other scripts) | Done (skeleton, tested with a fake recognizer) |
 | A4 | Language mirroring: reply in the language of each utterance and follow switches. en/hi/mr required; kn/ta/te are stretch goals | Done (skeleton; kn/ta/te are spoken, not yet translated on screen) |
+| A6 | LLM provider choice: Claude or any OpenAI-compatible API (Gemini, Groq, OpenRouter, OpenAI, Ollama) via `LLM_PROVIDER` | Done (tested against a fake OpenAI-compatible server) |
 | A5 | Better voice: one STT/TTS adapter (Sarvam AI) with Web Speech fallback when `SPEECH_API_KEY` isn't set | Done (skeleton, tested against a fake Sarvam server; needs a real-key run) |
 
 **Stop after A2 works in English**, then do A3, then A4, then A5.

@@ -163,5 +163,41 @@ eq((await readSms('Rs 2000 credited to A/c XX1234 from RAMESH PATIL via UPI.', {
   delete process.env.SPEECH_API_KEY; delete process.env.SARVAM_BASE_URL;
 }
 
+/* ---------- OpenAI-compatible providers (Gemini, Groq, OpenRouter, OpenAI, Ollama) ---------- */
+{
+  const http = await import('http');
+  const { openAICompatClient, toChatRequest } = await import('../server/llm.js');
+  const bodies = [];
+  const script = [
+    { choices: [{ finish_reason: 'tool_calls', message: { content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'get_balance', arguments: '{}' } }] } }] },
+    { choices: [{ finish_reason: 'tool_calls', message: { content: null, tool_calls: [{ id: 'c2', type: 'function', function: { name: 'reply_to_owner', arguments: JSON.stringify({ text: 'Sir, it is 48,500 rupees.', lang: 'en', expect_reply: false }) } }] } }] },
+  ];
+  const fakeOpenAI = http.createServer((req, res) => {
+    let b = ''; req.on('data', c => b += c);
+    req.on('end', () => { bodies.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(b) }); res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(script.shift())); });
+  }).listen(0);
+  await new Promise(r => fakeOpenAI.on('listening', r));
+  reset();
+  const api = openAICompatClient({ baseURL: `http://127.0.0.1:${fakeOpenAI.address().port}/v1beta/openai`, apiKey: 'gem-key' });
+  const out = await runAgent({ text: "what's my balance?", api, model: 'gemini-3.8-flash' });
+  eq([out.reply, out.expect_reply], ['Sir, it is 48,500 rupees.', false], 'agent works over an OpenAI-compatible API');
+  const first = bodies[0], second = bodies[1];
+  eq([first.url, first.auth, first.body.model, first.body.messages[0].role, first.body.tools[0].type, first.body.tool_choice, !!first.body.tools.find(x => x.function.name === 'mark_payment').function.parameters.properties.category],
+     ['/v1beta/openai/chat/completions', 'Bearer gem-key', 'gemini-3.8-flash', 'system', 'function', 'auto', true], 'chat request: system, function tools, auth');
+  const tm = second.body.messages.at(-1), am = second.body.messages.at(-2);
+  eq([am.role, am.tool_calls[0].id, tm.role, tm.tool_call_id, JSON.parse(tm.content).balance], ['assistant', 'c1', 'tool', 'c1', 48500], 'tool call and tool result round-trip');
+  eq(toChatRequest({ model: 'm', messages: [{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'x', is_error: true, content: '{"error":"bad"}' }] }] }).messages[0].content, 'ERROR: {"error":"bad"}', 'tool errors are marked');
+  fakeOpenAI.close();
+
+  const llm = await import('../server/llm.js');
+  process.env.LLM_PROVIDER = 'gemini'; delete process.env.LLM_MODEL; delete process.env.LLM_API_KEY;
+  eq([llm.provider(), llm.modelName(), llm.llmEnabled()], ['gemini', 'gemini-3.8-flash', false], 'gemini preset, needs a key');
+  process.env.LLM_PROVIDER = 'ollama';
+  eq([llm.modelName(), llm.llmEnabled()], ['qwen3', true], 'ollama needs no key');
+  process.env.LLM_PROVIDER = 'nonsense';
+  eq(llm.provider(), 'anthropic', 'unknown provider → anthropic');
+  delete process.env.LLM_PROVIDER;
+}
+
 console.log(fail ? fail + ' failures' : 'all passed');
 process.exitCode = fail ? 1 : 0;

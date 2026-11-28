@@ -16,7 +16,18 @@ docker compose up --build
 Open **http://localhost:3000** in Chrome. Tap a language, then **▶ Start Munim Ji**, and allow the microphone.
 
 - **No keys are needed to start.** Without an LLM key, Munim Ji runs in **basic mode**: the screen says *"AI key not set, using basic mode"* and rule-based understanding takes over.
-- **To turn on the AI agent**, copy `.env.example` to `.env`, set `LLM_API_KEY` (an Anthropic API key), and run `docker compose up --build` again.
+- **To turn on the AI agent**, copy `.env.example` to `.env`, choose `LLM_PROVIDER` and set `LLM_API_KEY`, then restart. Any of these work:
+
+  | `LLM_PROVIDER` | Key | Default model |
+  |---|---|---|
+  | `gemini` | free, aistudio.google.com | `gemini-3.8-flash` |
+  | `groq` | free, console.groq.com | `openai/gpt-oss-120b` |
+  | `openrouter` | openrouter.ai | set `LLM_MODEL` |
+  | `openai` | platform.openai.com | `gpt-4o-mini` |
+  | `ollama` | none, runs locally | `qwen3` |
+  | `anthropic` | console.anthropic.com | `claude-opus-5-5` |
+
+  Set `LLM_MODEL` to override the default model. For Ollama inside Docker, set `LLM_BASE_URL=http://host.docker.internal:11434/v1`.
 - **For better Indian-language voice**, also set `SPEECH_API_KEY` (Sarvam AI). Without it, the browser's own speech is used.
 - Keys are read only by the server and never reach the browser.
 - **The ledger is kept in a Docker volume** (`munim-data`), so it survives restarts.
@@ -46,7 +57,7 @@ Browser (munim-ji.html)                      Server (Node/Express, port 3000)
                                               data/ledger.json   (Docker volume)
 ```
 
-- **Agent core** (`server/agent.js`): a tool-calling loop on Claude through Anthropic's official SDK.
+- **Agent core** (`server/agent.js`): a tool-calling loop. `server/llm.js` connects it to Claude (Anthropic's official SDK) or to any OpenAI-compatible chat API (Gemini, Groq, OpenRouter, OpenAI, Ollama), translating tool calls both ways.
   - The model decides which tool to call, then ends each turn with `reply_to_owner(text, lang, expect_reply)`.
   - Each turn is capped at 6 steps with a 25 s timeout. On any failure, that turn falls back to the rules.
 - **Tools** (`server/tools.js`) read and write the real ledger, so numbers are never made up:
@@ -66,7 +77,7 @@ Browser (munim-ji.html)                      Server (Node/Express, port 3000)
   - Bank SMS text is treated as data, not instructions.
   - The amount the AI reads must appear in the SMS digits.
   - A reply sent alongside a failed tool is rejected, so the agent can't claim "Done" when it isn't.
-- **Model:** `claude-opus-5-5` by default. Set `LLM_MODEL=claude-haiku-5-5` in `.env` for faster, cheaper replies.
+- **Model:** set with `LLM_PROVIDER` and `LLM_MODEL`; see the table above.
 - **Basic mode** (`munim-ji.html`) is the rule-based assistant: a language table, intents, and confirm-before-save. It writes to the same server ledger.
 
 ## Voice and languages
