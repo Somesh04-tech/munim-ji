@@ -43,6 +43,13 @@ export const TOOL_DEFS = [
       period: { type: 'string', description: 'For chit: installment month YYYY-MM if the owner names one (e.g. "March installment"). Default: month received.' },
       note: { type: 'string', description: 'Short extra detail the owner gave, e.g. "March installment".' },
     }, ['category']) },
+  { name: 'record_member_payment', description: 'Record that a chit member has paid this month when the owner says so (e.g. "Manjunath has paid"), so they drop off the unpaid and reminder lists. Use when no payment from them is waiting to be marked. amount defaults to their remaining due.',
+    input_schema: obj({
+      member: { type: 'string', description: 'The member\'s name as the owner said it.' },
+      amount: { type: 'integer', minimum: 1, description: 'Amount paid, if the owner says it. Default: the remaining due.' },
+      period: { type: 'string', description: 'Month YYYY-MM if the owner names one. Default: this month.' },
+      note: { type: 'string', description: 'Short detail, e.g. "cash".' },
+    }, ['member']) },
   { name: 'add_note', description: 'Add a short note to a payment.', input_schema: obj({ id: { type: 'string' }, text: { type: 'string' } }, ['id', 'text']) },
   { name: 'prepare_whatsapp_reminder', description: 'Prepare a WhatsApp reminder for one member who has not paid. It puts a button on the owner\'s screen; the owner taps Send. It never sends by itself.',
     input_schema: obj({ member: { type: 'string' }, lang: { type: 'string', enum: LANGS, description: 'Language of the reminder; use the owner\'s language.' } }, ['member']) },

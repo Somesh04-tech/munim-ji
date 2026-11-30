@@ -177,6 +177,27 @@ export function prepare_whatsapp_reminder({ member, lang } = {}, actions = []) {
 }
 
 /** Store a credit that arrived by SMS. Returns the stored payment. */
+/** The owner says a member has paid this month (cash or outside the bank SMS): record it so the reminder list is right. */
+export function record_member_payment({ member, amount, period, note } = {}, actions = []) {
+  const db = load();
+  const m = findMember(member);
+  if (!m) return { error: 'not_a_member', said: member || null, members: db.members.map(x => x.name) };
+  if (!m.exact) return { error: 'unsure_member', said: member, closest: m.member.name, hint: `Ask: did they mean ${m.member.name}?` };
+  const per = /^\d{4}-\d{2}$/.test(String(period || '')) ? period : monthKey(new Date());
+  const paid = db.payments.filter(p => p.category === 'chit' && p.member === m.member.name && p.period === per).reduce((s, p) => s + p.amount, 0);
+  const amt = Number(amount) > 0 ? Math.round(Number(amount)) : Math.max(0, m.member.due - paid);
+  if (!amt) return { error: 'already_paid', member: m.member.name, paid };
+  const p = {
+    id: 'p' + db.nextId++, receivedAt: new Date().toISOString(), from: m.member.name, amount: amt,
+    sms: 'recorded by the owner by voice', status: 'assigned', category: 'chit', member: m.member.name,
+    forWhom: null, period: per, notes: note ? [String(note).trim().slice(0, 200)] : [],
+  };
+  db.payments.push(p);
+  save();
+  actions.push({ type: 'ledger_changed' });
+  return { ok: true, member: m.member.name, amount: amt, period: per, payment: publicPayment(p) };
+}
+
 export function addCredit({ from, amount, sms, balanceAfter }) {
   const db = load();
   const p = {
@@ -190,7 +211,7 @@ export function addCredit({ from, amount, sms, balanceAfter }) {
   return p;
 }
 
-export const TOOL_IMPLS = { get_balance, get_total_received, list_unpaid, list_members, list_recent_payments, mark_payment, add_note, prepare_whatsapp_reminder };
+export const TOOL_IMPLS = { get_balance, get_total_received, list_unpaid, list_members, list_recent_payments, mark_payment, add_note, prepare_whatsapp_reminder, record_member_payment };
 
 /** Run a tool by name with untrusted input. Never throws. */
 export function runTool(name, input, actions) {

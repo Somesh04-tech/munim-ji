@@ -78,7 +78,7 @@ let api = fakeApi([
 let out = await runAgent({ text: "chit fund, Ramesh's March installment", lang: 'en', payment: pay, api, model: 'claude-opus-5-5' });
 eq([out.reply, out.expect_reply, out.actions.map(a => a.type)], ["Done sir, marked as Ramesh's March chit installment.", false, ['payment_marked', 'ledger_changed']], 'agent marks the payment');
 eq(tools.list_recent_payments({ n: 1 }).payments[0].notes, ['March installment'], 'note saved in the ledger');
-eq([api.calls[0].tools.length, api.calls[0].output_config.effort, api.calls[0].fallbacks, api.calls[0].betas], [9, 'low', 'default', ['server-side-fallback-2026-07-01']], 'request shape');
+eq([api.calls[0].tools.length, api.calls[0].output_config.effort, api.calls[0].fallbacks, api.calls[0].betas], [10, 'low', 'default', ['server-side-fallback-2026-07-01']], 'request shape');
 eq(api.calls[0].messages.at(-1).content.includes(`Payment waiting: id=${pay.id}`), true, 'payment context sent');
 eq(api.calls[1].messages.at(-1).content[0].type, 'tool_result', 'tool result fed back');
 
