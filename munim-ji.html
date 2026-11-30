@@ -261,7 +261,7 @@
       <table>
         <thead><tr>
           <th data-ui="colDate"></th><th data-ui="colName"></th>
-          <th class="amt" data-ui="colAmount"></th><th data-ui="colCategory"></th>
+          <th class="amt" data-ui="colAmount"></th><th data-ui="colCategory"></th><th data-ui="colForWhom"></th>
         </tr></thead>
         <tbody id="ledgerBody"></tbody>
       </table>
@@ -828,7 +828,25 @@ const WAKE_WORDS = [
   'ಮುನೀಮ್ ಜೀ', 'ಮುನೀಮ್ ಜಿ', 'ಮುನೀಮ್',
   'முனீம் ஜீ', 'முனீம் ஜி', 'முனீம்',
   'మునీమ్ జీ', 'మునీమ్ జి', 'మునీమ్',
+  // Ways recognizers have written it in testing (the owner said "Munim Ji" correctly):
+  'money ji', 'moni ji', 'mooni ji', 'munni ji', 'munnie ji', 'mani ji', 'मैडम जी', 'मैडमजी',
 ].map(w => normalize(w)).sort((a, b) => b.length - a.length);
+
+// Close spellings of the name and of "ji", for words the recognizer writes slightly differently.
+const WAKE_NAMES = ['munim', 'muneem', 'moonim', 'मुनीम', 'मुनिम'].map(normalize);
+const WAKE_JI = ['ji', 'jee', 'jii', 'जी', 'जि'].map(normalize);
+
+function editDistance(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
 
 /** { rest } if the text contains the wake word; rest = what was said after it (the command). */
 function findWake(text) {
@@ -836,6 +854,13 @@ function findWake(text) {
   for (const w of WAKE_WORDS) {
     const i = (' ' + n + ' ').indexOf(' ' + w + ' ');
     if (i >= 0) return { rest: n.slice(i + w.length).trim() };
+  }
+  // Fuzzy: a name-like word followed by a "ji"-like word (e.g. "munnim ji", "muneem jee").
+  const tokens = n.split(' ');
+  for (let t = 0; t + 1 < tokens.length; t++) {
+    const nameOk = WAKE_NAMES.some(x => editDistance(tokens[t], x) <= (x.length > 5 ? 2 : 1));
+    const jiOk = WAKE_JI.some(x => editDistance(tokens[t + 1], x) <= 1);
+    if (nameOk && jiOk) return { rest: tokens.slice(t + 2).join(' ') };
   }
   return null;
 }
@@ -1540,8 +1565,8 @@ function nextReminder() {
 
 function catLabel(r) {
   const Lx = L();
-  let t = r.cat === 'other' && r.forWhom ? `${Lx.cat.other} (${r.forWhom})`
-        : r.cat === 'chit' && r.member && r.member !== r.name ? `${Lx.cat.chit} (${r.member})`
+  // "For whom" has its own column; the category cell shows the category, the member for chit, and the latest note.
+  let t = r.cat === 'chit' && r.member && r.member !== r.name ? `${Lx.cat.chit} (${r.member})`
         : Lx.cat[r.cat];
   return r.note ? `${t} · ${r.note}` : t;
 }
@@ -1557,10 +1582,11 @@ function renderLedger(newId = null) {
       r.name,
       '₹' + fmt(r.amount),
       catLabel(r),
+      r.forWhom || '',
     ];
     cells.forEach((v, i) => {
       const td = document.createElement('td');
-      if (i === 3) td.style.whiteSpace = 'normal';
+      if (i >= 3) td.style.whiteSpace = 'normal';
       if (i === 2) td.className = 'amt';
       td.textContent = v;
       tr.appendChild(td);
@@ -1646,7 +1672,7 @@ function pump() {
       return;
     }
     startWake();                                 // otherwise wait for "Munim Ji"
-  }, 900);
+  }, 300);
 }
 
 function announce(sms) {
@@ -2099,7 +2125,7 @@ function listenWhenQuiet(token, waited = 0) {
   const talking = (typeof speechSynthesis !== 'undefined' && (speechSynthesis.speaking || speechSynthesis.pending))
     || (app.audio && !app.audio.paused && !app.audio.ended);
   if (talking && waited < 5000) { setTimeout(() => listenWhenQuiet(token, waited + 100), 100); return; }
-  setTimeout(() => { if (token === speakToken) startListening(); }, 350);
+  setTimeout(() => { if (token === speakToken) startListening(); }, 120);
 }
 
 function onMicTap() {
@@ -2152,8 +2178,10 @@ function startListening(fresh = true) {
     }
     if (interim) r.interimText = interim;
     if (interim && !r.finalText) showTranscript(interim, 'heard', true);
+    console.log('[command] heard:', r.finalText || r.interimText, 'final:', !!r.finalText);
   };
   r.onerror = e => {
+    console.log('[command] error:', e.error, 'state:', app.state);
     r.errorType = e.error;
     const banner = { 'not-allowed': 'micBlocked', 'service-not-allowed': 'micBlocked', 'audio-capture': 'noMic', 'network': 'netError' }[e.error];
     if (banner) {
@@ -2221,8 +2249,11 @@ async function providerListen() {
   } catch (e) { r = null; }
   setThinking(false);
   if (!r) app.voice.sttBroken = true;            // next turns use the browser recognizer
+  console.log('[command] server heard:', r && r.text, 'state:', app.state);
   if (!r || !r.text) { onNothingHeard(); pump(); return; }
-  if (r.lang) followLanguage(r.lang);
+  // Switch the app's language only for an Indian language. English inside a Hindi or Marathi
+  // conversation (Hinglish, Marenglish) keeps the current language.
+  if (r.lang && r.lang !== 'en') followLanguage(r.lang);
   app.missCount = 0;
   handleUtterance(r.text, 'heard');
   pump();
@@ -2258,6 +2289,7 @@ async function recordUtterance(token) {
       for (const v of buf) sum += v * v;
       if (Math.sqrt(sum / buf.length) > 0.02) { speaking = true; lastLoud = now; }
       if (!speaking && now > app.listenUntil) {
+        console.log('[command] no speech in window; state:', app.state);
         clearInterval(timer); try { recorder.stop(); } catch (e) {} release(); resolve(null); return;
       }
       if (speaking && (now - lastLoud > 1200 || now - started > 15000)) {
@@ -2281,29 +2313,42 @@ function startWake() {
   if (wakeRec || !wakeWanted()) return;
   const r = new SR();
   wakeRec = r;
-  r.lang = speechCode();
+  // Chrome listens in one language at a time, so the wake listener takes turns: English, Marathi, Hindi.
+  // Each turn is short (WAKE_TURN_MS), so the name is caught whichever language it is said in.
+  r.lang = WAKE_LANGS[wakeTurn % WAKE_LANGS.length];
+  wakeTurn++;
   r.continuous = true;
+  const turnTimer = setTimeout(() => { if (wakeRec === r) { try { r.stop(); } catch (e) {} } }, WAKE_TURN_MS);
   r.interimResults = false;
   r.maxAlternatives = 3;
-  r.onstart = () => { if (wakeRec === r) setStatus(L().ui.wakeHint); };
+  r.onstart = () => { console.log('[wake] listening'); if (wakeRec === r) setStatus(L().ui.wakeHint); };
   r.onresult = e => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const res = e.results[i];
       if (!res.isFinal) continue;
+      const heard = Array.from({ length: res.length }, (_, k) => res[k].transcript);
+      console.log('[wake] heard:', heard);                // what the browser recognised (for debugging)
       for (let k = 0; k < res.length; k++) {             // the wake word may be in any alternative
         const hit = findWake(res[k].transcript);
         if (hit) { stopWake(); onWake(hit.rest, res[k].transcript); return; }
       }
     }
   };
-  r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { app.wakeEnabled = false; renderWakeChip(); } };
+  r.onerror = e => {
+    console.log('[wake] error:', e.error);
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { app.wakeEnabled = false; renderWakeChip(); }
+  };
   r.onend = () => {
+    clearTimeout(turnTimer);
     if (wakeRec !== r) return;
     wakeRec = null;
     setTimeout(startWake, 300);
   };
-  try { r.start(); } catch (e) { wakeRec = null; }
+  try { r.start(); } catch (e) { clearTimeout(turnTimer); wakeRec = null; }
 }
+const WAKE_LANGS = ['en-IN', 'mr-IN', 'hi-IN'];
+const WAKE_TURN_MS = 4000;
+let wakeTurn = 0;
 
 function stopWake() {
   const r = wakeRec;
@@ -2314,6 +2359,7 @@ function stopWake() {
 
 /** "Munim Ji, what's my balance?" runs the command at once; a bare "Munim Ji" gets "Yes sir, what can I do?". */
 function onWake(rest, heard) {
+  console.log('[wake] matched. rest:', JSON.stringify(rest), 'state:', app.state);
   showTranscript(heard, 'heard');
   app.missCount = 0;
   if (rest && rest.split(' ').length >= 2) { handleUtterance(rest, 'heard'); return; }

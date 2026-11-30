@@ -99,10 +99,33 @@ export function list_recent_payments({ n } = {}) {
   return { payments: load().payments.slice(-k).reverse().map(publicPayment) };
 }
 
-export function mark_payment({ id, category, member, for_whom, period, note } = {}, actions = []) {
+/** The payment to edit: by id, or else the newest payment from a payer named by the owner. */
+function findPayment(db, { id, payer } = {}) {
+  if (id) return db.payments.find(x => x.id === id) || null;
+  const want = String(payer || '').toLowerCase().trim();
+  if (!want) return null;
+  const hits = db.payments.filter(x => {
+    const from = String(x.from || '').toLowerCase().trim();
+    return from && (from === want || from.includes(want) || want.includes(from) || lev(from, want) <= 2);
+  });
+  return hits.sort((a, b) => String(b.receivedAt).localeCompare(String(a.receivedAt)))[0] || null;
+}
+
+export function mark_payment({ id, ids, scope, payer, category, member, for_whom, period, note } = {}, actions = []) {
+  // "All payments" = every payment received this month (the owner confirms the count before this is used).
+  if (scope === 'all_this_month' && !(Array.isArray(ids) && ids.length)) {
+    const now = monthKey(new Date());
+    ids = load().payments.filter(p => monthKey(p.receivedAt) === now).map(p => p.id);
+    if (!ids.length) return { error: 'no_payments_this_month' };
+  }
+  // Several payments at once (e.g. "send p1 to p7 to Satish"): the same marking for each one.
+  if (Array.isArray(ids) && ids.length) {
+    const results = ids.slice(0, 50).map(x => mark_payment({ id: String(x), category, member, for_whom, period, note }, actions));
+    return { ok: results.every(r => r.ok), count: results.filter(r => r.ok).length, results };
+  }
   const db = load();
-  const p = db.payments.find(x => x.id === id);
-  if (!p) return { error: 'payment_not_found', id };
+  const p = findPayment(db, { id, payer });
+  if (!p) return { error: 'payment_not_found', id: id || null, payer: payer || null };
   if (!CATEGORIES.includes(category)) return { error: 'bad_category', allowed: CATEGORIES };
 
   let memberName = null, forWhom = null;
@@ -120,7 +143,11 @@ export function mark_payment({ id, category, member, for_whom, period, note } = 
 
   const wasAssigned = p.status === 'assigned';
   Object.assign(p, { status: 'assigned', category, member: memberName, forWhom, period: per });
-  if (note && String(note).trim()) p.notes.push(String(note).trim().slice(0, 200));
+  // A correction replaces the old note; a first marking adds to the notes.
+  if (note && String(note).trim()) {
+    const text = String(note).trim().slice(0, 200);
+    if (wasAssigned) p.notes = [text]; else p.notes.push(text);
+  }
   save();
   actions.push({ type: 'payment_marked', id: p.id }, { type: 'ledger_changed' });
   return { ok: true, corrected: wasAssigned, payment: publicPayment(p) };

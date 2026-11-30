@@ -31,15 +31,18 @@ export const TOOL_DEFS = [
   { name: 'list_members', description: 'All chit members and their monthly due.', input_schema: obj({}) },
   { name: 'list_recent_payments', description: 'The most recent payments received, newest first.',
     input_schema: obj({ n: { type: 'integer', minimum: 1, maximum: 20, description: 'How many. Default 5.' } }) },
-  { name: 'mark_payment', description: 'Record what a received payment is for. Use only after the owner has said what it is. chit = a member\'s chit installment (member = whose installment, defaults to the payer); personal = owner\'s own money; other = money meant for someone else (for_whom required). Can also correct an earlier marking.',
+  { name: 'mark_payment', description: 'Record or correct what a received payment is for, i.e. edit its row in the owner\'s sheet. Use only after the owner has said what it is. chit = a member\'s chit installment (member = whose installment, defaults to the payer); personal = owner\'s own money; other = money meant for someone else (for_whom required). To correct an earlier payment, pass its id, or pass payer (the name the owner used) to edit that person\'s most recent payment.',
     input_schema: obj({
-      id: { type: 'string', description: 'Payment id from the context, e.g. p3.' },
+      id: { type: 'string', description: 'Payment id from the context, e.g. p3. Optional if payer is given.' },
+      payer: { type: 'string', description: 'Name of the person who paid, as the owner said it, e.g. "Priya Sharma". Used to find their latest payment.' },
+      ids: { type: 'array', items: { type: 'string' }, description: 'Several payment ids to mark the same way, e.g. ["p1","p2",...,"p7"] for "p1 to p7". Use instead of id.' },
+      scope: { type: 'string', enum: ['all_this_month'], description: 'Use when the owner says "all payments" or "all of them": every payment received this month. Use instead of ids.' },
       category: { type: 'string', enum: ['chit', 'personal', 'other'] },
       member: { type: 'string', description: 'For chit: the member whose installment this is.' },
       for_whom: { type: 'string', description: 'For other: who the money is for.' },
       period: { type: 'string', description: 'For chit: installment month YYYY-MM if the owner names one (e.g. "March installment"). Default: month received.' },
       note: { type: 'string', description: 'Short extra detail the owner gave, e.g. "March installment".' },
-    }, ['id', 'category']) },
+    }, ['category']) },
   { name: 'add_note', description: 'Add a short note to a payment.', input_schema: obj({ id: { type: 'string' }, text: { type: 'string' } }, ['id', 'text']) },
   { name: 'prepare_whatsapp_reminder', description: 'Prepare a WhatsApp reminder for one member who has not paid. It puts a button on the owner\'s screen; the owner taps Send. It never sends by itself.',
     input_schema: obj({ member: { type: 'string' }, lang: { type: 'string', enum: LANGS, description: 'Language of the reminder; use the owner\'s language.' } }, ['member']) },
@@ -56,7 +59,8 @@ const SYSTEM = `You are Munim Ji, a voice accountant for a small business owner 
 How to reply
 - Always finish by calling reply_to_owner exactly once. Keep text to 1-2 short spoken sentences (under about 35 words). No lists, markdown, emojis or bullet points.
 - Address the owner as "sir" in English, "सर" in Hindi, "साहेब" in Marathi.
-- Reply in the language of the owner's latest message (English, Hindi, Marathi, Kannada, Tamil or Telugu), in that language's own script, and follow the owner if they switch language. If the message is mixed, use the main language. Set lang accordingly.
+- Reply in the language of the owner's latest message (English, Hindi, Marathi, Kannada, Tamil or Telugu), and follow the owner if they switch language.
+- Mixed speech is normal (Hinglish: Hindi + English; Marenglish: Marathi + English). When the owner mixes English into Hindi or Marathi, reply in the same mix, the way they talk: Hindi/Marathi words in their script, English words as English. Set lang to the main language of the owner's sentence (hi or mr). Pure English gets an English reply.
 - Say amounts the way people speak them in that language, written with digits and the word for rupees (e.g. "50,000 rupees", "50,000 रुपये").
 
 Facts and numbers
@@ -67,6 +71,8 @@ When a payment is waiting (the message includes "Payment waiting")
 - chit: member = whose installment (default the payer). Put details like "March installment" in note and, if a month is named, period as YYYY-MM.
 - other: for_whom is required.
 - If the answer is unclear or a tool says unsure_member / not_a_member / for_whom_missing, ask exactly one short follow-up question and set expect_reply true. Do not mark the payment until you know.
+- Voice edits to the sheet: if the owner asks to change an earlier payment (e.g. "change Priya Sharma's category to chit fund"), call mark_payment with payer set to the name they said, the new category, and member/for_whom/period as needed. If they name several payments ("p1 to p7", "all these"), pass them as ids (use list_recent_payments to find ids for "these"). Money to be sent on to someone else is category other with for_whom set to that person. Never ask the owner for a payment id; look it up. Then confirm the change in one short line.
+- Bulk changes move money, so for "all payments" or several payments: first call list_recent_payments (or check the count), then ask one question stating how many payments and whom they go to, with expect_reply true. Only apply the change (scope all_this_month or ids) after the owner says yes in their next message. If they already said "yes" or gave an exact list, apply it directly.
 - If the owner asks something else first (e.g. their balance), answer it, then remind them briefly about the waiting payment and set expect_reply true.
 
 Questions about the business
@@ -85,6 +91,13 @@ function buildTurn({ text, lang, payment, now }) {
   }
   lines.push(`Owner said: "${String(text).slice(0, 500)}"`);
   return lines.join('\n');
+}
+
+/** { text, lang, expect_reply } if the model wrote its reply as a JSON object in plain text; else null. */
+function parseJsonReply(s) {
+  const m = String(s).match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try { const j = JSON.parse(m[0]); return j && typeof j === 'object' ? j : null; } catch (e) { return null; }
 }
 
 function cleanReply(input, fallbackLang) {
@@ -135,7 +148,12 @@ export async function runAgent({ text, lang = 'en', history = [], payment = null
     messages.push({ role: 'user', content: results });
   }
 
-  if (!final && lastText) final = { text: lastText.slice(0, 600), lang, expect_reply: /[?？]\s*$/.test(lastText) };
+  // Some models write the reply as JSON text instead of calling reply_to_owner: unwrap it.
+  if (!final && lastText) {
+    const asJson = parseJsonReply(lastText);
+    final = (asJson && cleanReply(asJson, lang))
+      || { text: lastText.slice(0, 600), lang, expect_reply: /[?？]\s*$/.test(lastText) };
+  }
   if (!final) throw new Error('agent produced no reply');
   return { reply: final.text, lang: final.lang, expect_reply: final.expect_reply, actions, steps: steps + 1 };
 }
