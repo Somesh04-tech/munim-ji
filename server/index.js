@@ -16,6 +16,7 @@ const PAGE = path.join(ROOT, 'munim-ji.html');
 export function createApp() {
   const app = express();
   app.use(express.json({ limit: '32kb' }));
+  app.use(express.static(path.join(ROOT, 'public')));   // logo.png and other static files
 
   const mode = () => (aiEnabled() ? 'ai' : 'basic');
 
